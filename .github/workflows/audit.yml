@@ -85,23 +85,15 @@ jobs:
       # unmaintained crates are not failures: the gtk-rs GTK3 bindings are
       # pulled in by Tauri's Linux stack and cannot be moved from here.
       #
-      # The project's only ignored advisories, decided by the owner on
-      # 2026-10-17. RUSTSEC-2026-0367, -0368 and -0369 are all in `zip`'s
-      # `ZipArchive::extract` / `ZipStreamReader::extract`, which unpack an
-      # archive onto disk and mishandle symbolic links and permission bits.
-      # Sovatela never calls them: it opens archives in memory and reads
-      # entries by name, and it writes archives with `ZipWriter`. Every
-      # version before 9.0.0 is affected, and 9.0.0 to 9.0.4 were one to eight
-      # days old when these appeared, seven major versions on; that upgrade is
-      # to be revisited once 9.x has been out two weeks (after 2026-10-30).
-      # `tests/releaseHygiene.test.js` fails if the app calls an extract
-      # function, or if anything is added to this list.
+      # Nothing is ignored. From 2026-10-17 to 2026-11-16 three advisories
+      # were (RUSTSEC-2026-0367, -0368, -0369, all in `zip`'s extract
+      # functions, which the app never calls) while zip 9 was too new to
+      # adopt. The move to zip 9.2.2 fixed those and RUSTSEC-2026-0429, and
+      # emptied the list. `tests/releaseHygiene.test.js` fails if anything is
+      # ignored again without a decision of its own, and if the app ever calls
+      # an extract function.
       - name: Rust dependencies
-        run: >-
-          cargo audit --file src-tauri/Cargo.lock
-          --ignore RUSTSEC-2026-0367
-          --ignore RUSTSEC-2026-0368
-          --ignore RUSTSEC-2026-0369
+        run: cargo audit --file src-tauri/Cargo.lock
 
       - name: Formatting
         run: cargo fmt --manifest-path src-tauri/Cargo.toml --check

@@ -1,0 +1,221 @@
+{
+  "about": "Artifact rules on the Mac and the iPhone/iPad. 'parse' answers are parseParts (src/lib/text.js), written by tests/artifactVectors.test.js; 'harden' answers are artifact_net::harden, written by lib.rs. Both apps are checked against them.",
+  "harden": [
+    {
+      "in": "<link rel=\"preconnect\" href=\"http://a\"><LINK REL=dns-prefetch href=//b>\n<link href=\"x.css\" rel='stylesheet preload'><link rel=\"icon\" href=\"i.png\">",
+      "out": "<script>(()=>{const H=/^(preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)$/i;const keep=v=>String(v).split(/\\s+/).filter(t=>!H.test(t)).join(' ');const L=HTMLLinkElement.prototype,d=Object.getOwnPropertyDescriptor(L,'rel');Object.defineProperty(L,'rel',{get(){return d.get.call(this)},set(v){d.set.call(this,keep(v))},configurable:false});const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){return sa.call(this,n,this instanceof HTMLLinkElement&&String(n).toLowerCase()==='rel'?keep(v):v)};const add=DOMTokenList.prototype.add;DOMTokenList.prototype.add=function(...t){return add.apply(this,t.filter(x=>!H.test(x)))};})();</script><link rel=\"\" href=\"http://a\"><LINK rel=\"\" href=//b>\n<link href=\"x.css\" rel=\"stylesheet\"><link rel=\"icon\" href=\"i.png\">"
+    },
+    {
+      "in": "<p>x</p>",
+      "out": "<script>(()=>{const H=/^(preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)$/i;const keep=v=>String(v).split(/\\s+/).filter(t=>!H.test(t)).join(' ');const L=HTMLLinkElement.prototype,d=Object.getOwnPropertyDescriptor(L,'rel');Object.defineProperty(L,'rel',{get(){return d.get.call(this)},set(v){d.set.call(this,keep(v))},configurable:false});const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){return sa.call(this,n,this instanceof HTMLLinkElement&&String(n).toLowerCase()==='rel'?keep(v):v)};const add=DOMTokenList.prototype.add;DOMTokenList.prototype.add=function(...t){return add.apply(this,t.filter(x=>!H.test(x)))};})();</script><p>x</p>"
+    },
+    {
+      "in": "",
+      "out": "<script>(()=>{const H=/^(preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)$/i;const keep=v=>String(v).split(/\\s+/).filter(t=>!H.test(t)).join(' ');const L=HTMLLinkElement.prototype,d=Object.getOwnPropertyDescriptor(L,'rel');Object.defineProperty(L,'rel',{get(){return d.get.call(this)},set(v){d.set.call(this,keep(v))},configurable:false});const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){return sa.call(this,n,this instanceof HTMLLinkElement&&String(n).toLowerCase()==='rel'?keep(v):v)};const add=DOMTokenList.prototype.add;DOMTokenList.prototype.add=function(...t){return add.apply(this,t.filter(x=>!H.test(x)))};})();</script>"
+    },
+    {
+      "in": "<!DOCTYPE html>\n<html><script>mine()</script>",
+      "out": "<!DOCTYPE html><script>(()=>{const H=/^(preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)$/i;const keep=v=>String(v).split(/\\s+/).filter(t=>!H.test(t)).join(' ');const L=HTMLLinkElement.prototype,d=Object.getOwnPropertyDescriptor(L,'rel');Object.defineProperty(L,'rel',{get(){return d.get.call(this)},set(v){d.set.call(this,keep(v))},configurable:false});const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){return sa.call(this,n,this instanceof HTMLLinkElement&&String(n).toLowerCase()==='rel'?keep(v):v)};const add=DOMTokenList.prototype.add;DOMTokenList.prototype.add=function(...t){return add.apply(this,t.filter(x=>!H.test(x)))};})();</script>\n<html><script>mine()</script>"
+    },
+    {
+      "in": "  <!doctype html><link rel=\"modulepreload prerender\" href=\"m.js\">",
+      "out": "  <!doctype html><script>(()=>{const H=/^(preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)$/i;const keep=v=>String(v).split(/\\s+/).filter(t=>!H.test(t)).join(' ');const L=HTMLLinkElement.prototype,d=Object.getOwnPropertyDescriptor(L,'rel');Object.defineProperty(L,'rel',{get(){return d.get.call(this)},set(v){d.set.call(this,keep(v))},configurable:false});const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){return sa.call(this,n,this instanceof HTMLLinkElement&&String(n).toLowerCase()==='rel'?keep(v):v)};const add=DOMTokenList.prototype.add;DOMTokenList.prototype.add=function(...t){return add.apply(this,t.filter(x=>!H.test(x)))};})();</script><link rel=\"\" href=\"m.js\">"
+    },
+    {
+      "in": "<link rel=PreConnect href=x><link rel=\"\" href=y>",
+      "out": "<script>(()=>{const H=/^(preconnect|dns-prefetch|prefetch|preload|modulepreload|prerender)$/i;const keep=v=>String(v).split(/\\s+/).filter(t=>!H.test(t)).join(' ');const L=HTMLLinkElement.prototype,d=Object.getOwnPropertyDescriptor(L,'rel');Object.defineProperty(L,'rel',{get(){return d.get.call(this)},set(v){d.set.call(this,keep(v))},configurable:false});const sa=Element.prototype.setAttribute;Element.prototype.setAttribute=function(n,v){return sa.call(this,n,this instanceof HTMLLinkElement&&String(n).toLowerCase()==='rel'?keep(v):v)};const add=DOMTokenList.prototype.add;DOMTokenList.prototype.add=function(...t){return add.apply(this,t.filter(x=>!H.test(x)))};})();</script><link rel=\"\" href=x><link rel=\"\" href=y>"
+    }
+  ],
+  "parse": [
+    {
+      "in": "Plain answer with no code.",
+      "out": [
+        {
+          "content": "Plain answer with no code.",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "Here is a chart:\n```html Sales by month\n<div>chart</div>\n```\nDone.",
+      "out": [
+        {
+          "content": "Here is a chart:\n",
+          "type": "text"
+        },
+        {
+          "code": "<div>chart</div>\n",
+          "lang": "html",
+          "title": "Sales by month",
+          "type": "artifact"
+        },
+        {
+          "content": "\nDone.",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "```python\nprint(1)\n```",
+      "out": [
+        {
+          "code": "print(1)\n",
+          "lang": "python",
+          "title": "",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "```\nno language\n```",
+      "out": [
+        {
+          "content": "```\nno language\n```",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "```markdown\n# quoted doc\n```\nafter",
+      "out": [
+        {
+          "content": "```markdown\n# quoted doc\n```\nafter",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "Two:\n```svg\n<svg></svg>\n```\nand\n```js\nx()\n```\nend",
+      "out": [
+        {
+          "content": "Two:\n",
+          "type": "text"
+        },
+        {
+          "code": "<svg></svg>\n",
+          "lang": "svg",
+          "title": "",
+          "type": "artifact"
+        },
+        {
+          "content": "\nand\n",
+          "type": "text"
+        },
+        {
+          "code": "x()\n",
+          "lang": "js",
+          "title": "",
+          "type": "artifact"
+        },
+        {
+          "content": "\nend",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "Streaming:\n```html Chart\n<div>half",
+      "out": [
+        {
+          "content": "Streaming:\n",
+          "type": "text"
+        },
+        {
+          "code": "<div>half",
+          "lang": "html",
+          "pending": true,
+          "title": "Chart",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "Streaming prose:\n```text\nstill coming",
+      "out": [
+        {
+          "content": "Streaming prose:\n```text\nstill coming",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "```python\tFibonacci\ndef f(): pass\n```",
+      "out": [
+        {
+          "code": "def f(): pass\n",
+          "lang": "python",
+          "title": "Fibonacci",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "<think>plan</think>Answer\n```css\na{}\n```",
+      "out": [
+        {
+          "content": "Answer\n",
+          "type": "text"
+        },
+        {
+          "code": "a{}\n",
+          "lang": "css",
+          "title": "",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "```DOCX Report\n# Title\n```",
+      "out": [
+        {
+          "code": "# Title\n",
+          "lang": "docx",
+          "title": "Report",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "```c#\nclass A {}\n```",
+      "out": [
+        {
+          "code": "class A {}\n",
+          "lang": "c#",
+          "title": "",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "``` html\n<p>space before lang</p>\n```",
+      "out": [
+        {
+          "code": "<p>space before lang</p>\n",
+          "lang": "html",
+          "title": "",
+          "type": "artifact"
+        }
+      ]
+    },
+    {
+      "in": "Text ```inline``` mention",
+      "out": [
+        {
+          "content": "Text ```inline``` mention",
+          "type": "text"
+        }
+      ]
+    },
+    {
+      "in": "```html\r\n<p>crlf</p>\r\n```",
+      "out": [
+        {
+          "code": "<p>crlf</p>\r\n",
+          "lang": "html",
+          "title": "",
+          "type": "artifact"
+        }
+      ]
+    }
+  ]
+}

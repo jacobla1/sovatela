@@ -59,7 +59,7 @@ pub struct MonthUsage {
     pub image: CategoryUsage,
     #[serde(default)]
     pub search: CategoryUsage,
-    /// image provider key ("ovh" | "bfl" | "custom") → its tally.
+    /// image provider key ("ionos" | "regolo" | "bfl" | "ovh" | "custom") → its tally.
     #[serde(default)]
     pub image_by_provider: BTreeMap<String, ProviderTally>,
     /// search provider key ("linkup" | "staan" | "searxng") → its tally.
@@ -242,7 +242,7 @@ pub fn record_ai(model: &str, input_tokens: u64, output_tokens: u64) {
 }
 
 /// Record generated images, costed at current prices. `provider` is the display
-/// bucket ("ovh" | "bfl" | "custom"); `model` is the pricing key.
+/// bucket ("ionos" | "regolo" | "bfl" | "ovh" | "custom"); `model` is the pricing key.
 pub fn record_image(provider: &str, model: &str, images: u64) {
     if images == 0 {
         return;

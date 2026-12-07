@@ -49,6 +49,30 @@ service name `com.anaubi.sovatela`. They are:
 Plaintext copies written by early pre-release versions are migrated into the
 credential store on first launch and removed.
 
+**Sovatela can make the models-only key itself** (*Settings → Scaleway API
+key → Or let Sovatela make a key for the AI models only*). The person pastes a
+broad key and types its Access Key ID. Then:
+
+- **The broad key is used for one command and never stored.** It goes from the
+  interface to the Rust backend once, is held in memory that is wiped
+  afterwards, and is sent only to Scaleway's account API (`api.scaleway.com`).
+  The check that the new key reaches the models uses the new key.
+- **Every change is confirmed in a native dialog** before it is made. The first
+  dialog names the application, the policy (`GenerativeApisModelAccess` in all
+  Projects) and the key(s). The second shows the pasted key's description,
+  creation date and owner before deleting it. Dialogs are native so the page
+  can't approve its own request.
+- **A failure part-way leaves nothing half-made, or names what is left.** What
+  was made is deleted in reverse order. Anything Scaleway refuses to delete is
+  listed by type and id, with a link to the console page.
+- **The new key is kept only after it has reached the models.** It is stored
+  only then, replacing the old one.
+- **Scaleway's API can't say which key a secret belongs to.** That is why the
+  person types the Access Key ID, and why a typo could name another key in the
+  account. The delete dialog shows that key's details first. Afterwards
+  Sovatela checks whether the pasted secret still works, and says so if it
+  does: then the deleted key was another one.
+
 **What a Scaleway key can do decides what a lost one costs.** A Scaleway key
 carries every permission of its bearer. Until 1.10.7 the Quick Start said to
 make the key for *Myself*, which on an account you opened yourself means all of
@@ -58,8 +82,7 @@ For terminal access, and for anyone whose Scaleway account holds anything
 besides Sovatela, it says to make the key for an IAM application whose only
 permission is **GenerativeApisModelAccess**. A key like that can only ask the
 models for text, which costs money and reads nothing. Scaleway cannot cap what
-a key spends; a billing alert is the nearest thing. A later version is planned
-to make that key for you from the one you paste. This matters because a key can leave this app in ways the
+a key spends; a billing alert is the nearest thing. This matters because a key can leave this app in ways the
 app does not prevent: on macOS, any program running as you can ask Sovatela for
 the terminal-access key (see *Terminal access*), and on Windows and Linux any
 such program can read the credential store directly.
@@ -507,12 +530,14 @@ permission to run, as before.
 ### Third-party code
 
 Dependencies are pinned via lockfiles (`package-lock.json`, `Cargo.lock`), and
-`cargo audit` runs on every change and weekly. **One exception is made, and it
-is the only one:** three advisories published on 2026-10-09 and 10 against the
-`zip` crate (RUSTSEC-2026-0367, -0368, -0369) concern unpacking an archive onto
-disk, which Sovatela never does; it reads documents in memory and writes them
-with `zip`'s writer, and a test fails if that changes. The fixed `zip` 9 was
-days old and seven major versions on; the upgrade is due once it has settled.
+`cargo audit` runs on every change and weekly, and **no advisory is ignored**.
+From 1.10.5 through 1.10.8 three were (RUSTSEC-2026-0367, -0368, -0369, against
+the `zip` crate). They concern unpacking an archive onto disk, which Sovatela
+never does, and the fixed `zip` 9 was then days old and seven major versions
+on. 1.10.9 moves to `zip` 9.2.2, which fixes them and
+RUSTSEC-2026-0429. Sovatela still reads documents in memory and writes them
+with `zip`'s writer, and a test fails if it ever extracts an archive to disk or
+if an advisory is ignored again.
 All bundled components and their licences are enumerated in
 [`THIRD-PARTY-LICENSES.md`](THIRD-PARTY-LICENSES.md).
 
@@ -885,6 +910,11 @@ than filed away:
     *Network*); and a link is now opened exactly as it was checked, since the
     address parser and the system's opener read tabs, newlines and
     backslashes differently.
+- **Found by the dependency audit and fixed in 1.10.9:** crafted JSON could
+  crash the app (RUSTSEC-2026-0650, in `serde_json`). A special key got round
+  the library's nesting limit, and 85 KB of it overflowed the stack. It needs
+  a chat file someone sent you to import, or a provider's reply made for the
+  purpose. Low: the app closes, and nothing is read or sent.
 - **Found by an independent review of 1.10.6 and fixed in 1.10.7**, with the
   advisory for terminal access,
   [GHSA-qv94-q5c6-6gf9](https://github.com/jacobla1/sovatela/security/advisories/GHSA-qv94-q5c6-6gf9):

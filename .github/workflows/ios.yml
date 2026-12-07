@@ -1,0 +1,51 @@
+name: ios
+
+# The iPhone app (ios/): build it and run its tests on a simulator.
+#
+# Like the other workflows, it runs on demand and on pull requests, and only in
+# the private repository. Nothing here reaches Scaleway: the live tests in
+# LiveScalewayTests are skipped unless SOVATELA_LIVE_KEY is set, and no secret
+# is given to this job.
+on:
+  pull_request:
+    branches: [main]
+    paths: ["ios/**", "pricing/pricing.json", ".github/workflows/ios.yml"]
+  workflow_dispatch:
+
+jobs:
+  test:
+    if: github.repository == 'jacobla1/Scale'
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Pick a simulator
+        id: sim
+        run: |
+          # The runner's simulator names change with each image; take the first
+          # available iPhone rather than naming one that may be gone.
+          udid=$(xcrun simctl list devices available -j | python3 -c '
+          import json,sys
+          d=json.load(sys.stdin)["devices"]
+          print(next(x["udid"] for k,v in d.items() if "iOS" in k for x in v if x["name"].startswith("iPhone")))')
+          echo "udid=$udid" >> "$GITHUB_OUTPUT"
+
+      - name: Test
+        working-directory: ios
+        run: |
+          set -o pipefail
+          # Unsigned: the simulator does not need the team's certificate, and
+          # this job is given none.
+          xcodebuild test \
+            -project Sovatela.xcodeproj -scheme Sovatela \
+            -destination "id=${{ steps.sim.outputs.udid }}" \
+            -parallel-testing-enabled NO \
+            CODE_SIGNING_ALLOWED=NO \
+            | tee xcodebuild.log
+          # A green run with nothing in it is the failure this guards against.
+          # Swift Testing prints one "✔ Test name() passed" line per test
+          # (the live suite shows as skipped, with no key given).
+          passed=$(grep -cE "✔ Test [A-Za-z0-9_]+\(\) passed" xcodebuild.log || true)
+          echo "passed: $passed"
+          ! grep -q "✘" xcodebuild.log
+          test "$passed" -ge 235

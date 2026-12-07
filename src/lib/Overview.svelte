@@ -1,13 +1,14 @@
 <script>
   // First-run overview (and re-openable anytime): wraps the shared Guide.
   import Guide from "./Guide.svelte";
+  import { MODEL_NAME } from "./model.js";
   let { onDone, onOpenSettings, onQuickStart, needsKey = false } = $props();
 </script>
 
 <main class="onboarding">
   <h1>Welcome to Sovatela 👋</h1>
   <p class="lead">
-    Sovatela is your private client for <strong>GLM</strong>, hosted in
+    Sovatela is your private client for <strong>{MODEL_NAME}</strong>, hosted in
     Europe on Scaleway. A quick tour of what you can do — reopen this anytime
     from the <strong>Guide</strong> button.
   </p>

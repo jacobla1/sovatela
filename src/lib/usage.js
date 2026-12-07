@@ -5,8 +5,10 @@
 // Provider keys (as recorded by the backend) → display names for the
 // per-provider breakdown lines.
 export const IMG_PROVIDER_NAMES = {
-  ovh: "OVHcloud",
+  regolo: "Regolo",
+  ionos: "IONOS",
   bfl: "Black Forest Labs",
+  ovh: "OVHcloud",
   custom: "Custom",
 };
 export const SEARCH_PROVIDER_NAMES = {

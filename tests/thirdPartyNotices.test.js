@@ -142,3 +142,54 @@ describe("the third-party manifest lists what a release compiles", () => {
     }
   });
 });
+
+// #103 moved `async-executor` from 1.14.0 to 1.14.1 in Cargo.lock and left the
+// manifest naming 1.14.0: the tests above check names and the app's version,
+// not the versions of what is listed. A dependency update that skips the
+// generator now fails here, and the message says what to run.
+//
+// One direction only: every version the manifest lists must be in a lockfile.
+// The other direction cannot be checked from the lockfiles, which also hold
+// test-only crates and crates for targets no release builds.
+describe("the third-party manifest lists the versions the lockfiles pin", () => {
+  const manifest = read("src-tauri/THIRD-PARTY-MANIFEST.md");
+  const rust = manifest.indexOf("\n## Rust\n");
+  const js = manifest.indexOf("\n## JavaScript\n");
+  const rows = (text) =>
+    [...text.matchAll(/^\| `([^`]+)` \| ([^ |]+) \|/gm)].map(([, name, version]) => ({ name, version }));
+  const regenerate = "run `npm ci`, then `node scripts/gen-third-party-manifest.mjs`";
+
+  it("finds both tables", () => {
+    expect(rust).toBeGreaterThan(-1);
+    expect(js).toBeGreaterThan(rust);
+    expect(rows(manifest.slice(rust, js)).length).toBeGreaterThan(200);
+    expect(rows(manifest.slice(js)).length).toBeGreaterThan(50);
+  });
+
+  it("every Rust crate is at the version Cargo.lock pins", () => {
+    const pinned = new Set(
+      [...read("src-tauri/Cargo.lock").matchAll(/^\[\[package\]\]\nname = "([^"]+)"\nversion = "([^"]+)"/gm)].map(
+        ([, name, version]) => `${name}@${version}`,
+      ),
+    );
+    expect(pinned.size).toBeGreaterThan(200);
+    const stale = rows(manifest.slice(rust, js))
+      .map(({ name, version }) => `${name}@${version}`)
+      .filter((id) => !pinned.has(id));
+    expect(stale, `not in Cargo.lock; ${regenerate}`).toEqual([]);
+  });
+
+  it("every JavaScript package is at a version package-lock.json pins", () => {
+    const lock = JSON.parse(read("package-lock.json"));
+    const pinned = new Set(
+      Object.entries(lock.packages || {})
+        .filter(([path]) => path.includes("node_modules/"))
+        .map(([path, entry]) => `${path.slice(path.lastIndexOf("node_modules/") + 13)}@${entry.version}`),
+    );
+    expect(pinned.size).toBeGreaterThan(50);
+    const stale = rows(manifest.slice(js))
+      .map(({ name, version }) => `${name}@${version}`)
+      .filter((id) => !pinned.has(id));
+    expect(stale, `not in package-lock.json; ${regenerate}`).toEqual([]);
+  });
+});

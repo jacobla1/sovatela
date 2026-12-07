@@ -214,6 +214,15 @@ pub fn refuse_unreadable_entries(
         let entry = zip
             .by_index_raw(i)
             .map_err(|e| format!("part {i} of that file could not be read ({e})"))?;
+        // A name that cannot be decoded is a third way for a part to drop out of
+        // a name scan (`name()` returns a Result since zip 9), so it is refused
+        // here like the other two rather than skipped there. In practice it does
+        // not happen: a name that is not UTF-8 is read as CP437, which maps every
+        // byte.
+        let name = entry
+            .name()
+            .map_err(|e| format!("part {i} of that file has a name that could not be read ({e})"))?
+            .into_owned();
         // Encryption is checked as well as compression, and for the same
         // reason: an encrypted entry cannot be read either, so it disappears
         // from a name scan exactly as an unsupported method does. A method-only
@@ -224,7 +233,7 @@ pub fn refuse_unreadable_entries(
                 "\"{}\" inside that file is encrypted, so this app cannot read it. A \
                  password-protected document has to be opened and saved without the \
                  password before it can be read here.",
-                entry.name()
+                name
             ));
         }
         match entry.compression() {
@@ -235,7 +244,7 @@ pub fn refuse_unreadable_entries(
                      does not read. Word, PowerPoint, Excel and LibreOffice do not write \
                      it — something has repacked the file — so open it and save it again \
                      from the application it belongs to.",
-                    entry.name()
+                    name
                 ));
             }
         }
@@ -253,7 +262,11 @@ pub fn validate(bytes: &[u8]) -> Result<(), Vec<String>> {
     }
 
     let names: Vec<String> = (0..zip.len())
-        .filter_map(|i| zip.by_index(i).ok().map(|f| f.name().to_string()))
+        .filter_map(|i| {
+            zip.by_index(i)
+                .ok()
+                .and_then(|f| f.name().ok().map(|n| n.into_owned()))
+        })
         .collect();
 
     let read = |zip: &mut zip::ZipArchive<std::io::Cursor<&[u8]>>, name: &str| -> Option<String> {
@@ -775,7 +788,7 @@ mod tests {
         // open with an error pointing nowhere near the mistake.
         assert_eq!(
             (0..zip.len())
-                .filter(|i| zip.by_index(*i).unwrap().name() == "word/document.xml")
+                .filter(|i| zip.by_index(*i).unwrap().name().unwrap() == "word/document.xml")
                 .count(),
             1
         );

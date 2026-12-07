@@ -55,6 +55,15 @@ const WITHHELD = [
   "docs/website-description.md",
   "docs/release/ANNOUNCEMENT.md",
   "docs/release/QA-CHECKLIST.md",
+  // The iPhone app, while it is in TestFlight only. Its source is MIT like
+  // the rest and is expected to be published when the app is released; that
+  // is a decision to make then, not one to make by default now. Its workflow
+  // (.github/workflows/ios.yml) is published with the rest of .github/ and is
+  // gated to the private repository, like the others.
+  "ios/",
+  // The maintainer's own tooling (the provider watch): it runs on the
+  // maintainer's Mac and is about upcoming provider decisions, not the product.
+  "ops/",
 ];
 
 const isWithheld = (p) =>
@@ -169,6 +178,7 @@ const PUBLIC = [
   "docs/release/QA-1.10.6.md",
   "docs/release/QA-1.10.7.md",
   "docs/release/QA-1.10.8.md",
+  "docs/release/QA-1.10.9.md",
   "docs/release/QA-PDF-CORPUS-PILOT-2026-09-13.md",
   "docs/release/QA-PDF-CORPUS-2026-09-13.md",
   "docs/release/QA-PDF-DUAL-EXTRACTION-2026-09-15.md",
@@ -369,12 +379,23 @@ const dangling = present
 // prose ("see `deploy/searxng/`"), which the link check above cannot see. That
 // reads to a stranger as a missing directory rather than a withheld one, which
 // is the same 404 the unwrapping exists to prevent.
+//
+// Matched where a path to it would start, not anywhere in the text: once `ios/`
+// was withheld, a plain substring test found it inside `EmbarkStudios/` in a
+// licence URL. `ios/`, `` `ios/` `` and `../ios/` count; `Studios/` and
+// `src-tauri/icons/ios/` do not, because the name there is the end of a longer
+// word or a component of some other path.
 const withheldDirs = WITHHELD.filter((w) => w.endsWith("/"));
+const escapeRegExp = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const dirPatterns = withheldDirs.map((dir) => [
+  dir,
+  new RegExp(`(?<![\\w-]|[\\w-]/)${escapeRegExp(dir)}`),
+]);
 const pointing = [];
 for (const p of present.filter((f) => f.endsWith(".md"))) {
   const text = readFileSync(join(target, p), "utf8");
-  for (const dir of withheldDirs) {
-    if (text.includes(dir)) pointing.push(`${p} → ${dir}`);
+  for (const [dir, pattern] of dirPatterns) {
+    if (pattern.test(text)) pointing.push(`${p} → ${dir}`);
   }
 }
 

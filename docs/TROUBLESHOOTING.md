@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the **status dot** beside "GLM · Scaleway" in the header. It
+Start with the **status dot** beside "GLM-5.3 · Scaleway" in the header. It
 reflects a real health check, not a guess. Hover for the message; click to
 re-check.
 

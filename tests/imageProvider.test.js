@@ -24,7 +24,7 @@ describe("the interface does not decide image readiness for itself", () => {
   it("never inspects individual provider keys", () => {
     // Settings legitimately shows which keys are set; the chat view has no
     // business deriving readiness from them.
-    for (const flag of ["bfl_key_set", "ovh_key_set", "token_set"]) {
+    for (const flag of ["bfl_key_set", "ovh_key_set", "ionos_key_set", "regolo_key_set", "token_set"]) {
       expect(chat, `Chat.svelte reads ${flag} — that is the backend's job`)
         .not.toContain(flag);
     }
@@ -35,9 +35,11 @@ describe("the interface does not decide image readiness for itself", () => {
     expect(chat).not.toMatch(/\?\s*"custom"\s*:\s*"bfl"/);
   });
 
-  it("keeps the backend's default at OVHcloud, the sovereign option", () => {
+  it("keeps the backend's default at IONOS, the sovereign option", () => {
     // If this ever changes, the frontend fallback and the docs change with it.
+    // It was OVHcloud until OVHcloud announced SDXL's retirement (2027-02-10).
     const fn = rust.slice(rust.indexOf("fn resolve_image_provider"));
-    expect(fn.slice(0, 400)).toMatch(/else\s*\{\s*"ovh"\s*\}/);
+    expect(fn.slice(0, 400)).toMatch(/else\s*\{\s*"ionos"\s*\}/);
+    expect(chat).toContain('s.provider_resolved || s.provider || "ionos"');
   });
 });

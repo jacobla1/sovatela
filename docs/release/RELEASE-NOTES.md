@@ -1,3 +1,76 @@
+# Release notes — Sovatela 1.10.9
+
+Release date: 2026-12-08 · [All releases](https://github.com/jacobla1/sovatela/releases)
+
+OVHcloud retires SDXL, the picture model Sovatela used to recommend, on
+10 February 2027. This release adds two European picture providers: Regolo,
+open to everyone, and IONOS, for businesses. Sovatela can now make keys that
+can do only what it needs, replies are easier to read, and the app names
+GLM-5.3 again.
+
+## What to do
+
+- **If you make pictures with OVHcloud,** switch before 10 February 2027:
+  *Settings → Image generation → Regolo*, or IONOS if you have a company.
+  After that date OVHcloud pictures stop.
+- **If you use terminal access (`claude-glm`) and did not run setup again
+  before 16 November,** do it now (*Settings → Terminal access*): Scaleway has
+  retired the GLM-5.2 model older setups ask for.
+
+## New
+
+- **Regolo, listed first under Image generation.** Regolo, run by the Italian
+  hosting company Seeweb, runs Qwen-Image (Alibaba's open model, good at
+  lettering) in European data centres, and says it keeps no prompts or
+  pictures. It sells to private people, has a free trial, and costs about
+  €0.016 a picture. The steps show how to make a key that can only make
+  pictures.
+- **IONOS, for businesses.** IONOS runs FLUX.2 [klein] on its own hardware in
+  Germany, for about €0.013 a picture. IONOS Cloud sells only to companies and
+  asks for a company tax number, which the steps say up front. Sovatela can
+  swap the token you paste for one that can only make pictures, asking before
+  each change to your IONOS account.
+- **Sovatela makes the Scaleway key for the AI models only.** Under
+  *Settings → Scaleway API key*, it makes an application allowed only to use
+  the models, and a key for it that expires after a year, asking before each
+  change and before deleting the key you pasted.
+
+## Changed
+
+- **"GLM-5.3", written out,** in the window title, header, composer and
+  Guide, as intended for 1.10.8.
+- **Replies are easier to read:** larger text, more space between lines,
+  paragraphs and list items, and tables ruled by row.
+- **Prices checked on 2026-12-06:** Staan is €0.002 a search with 2,000 free
+  a month; OVHcloud SDXL is listed as free until it retires.
+
+## Fixed
+
+- An artifact cut off with its reply no longer says "Building…" for good: it
+  says it is unfinished and why, and the code so far can be opened as text.
+- A key Scaleway refuses is no longer called valid.
+- Three document fixes: parts named from the package root, number formats
+  with quoted text, and `&` inside a cell.
+
+## Security
+
+- **A crafted JSON file or reply could crash the app,** in 1.10.8 and
+  earlier: for example a chat file someone sent you to import. It could not
+  read or send anything. `serde_json` 1.0.157 fixes it (RUSTSEC-2026-0650).
+- `zip` 9.2.2 fixes four advisories about unpacking archives onto disk, which
+  Sovatela never does; the dependency audit now ignores nothing. DOMPurify
+  3.5.1, `url` 2.5.9, `cookie` 0.18.3, `async-executor` 1.14.1 (Linux) and
+  `rustls-webpki` 0.103.16 are updated too. No release was exposed to what
+  these fix.
+
+[QA-1.10.9.md](QA-1.10.9.md) records verification. Windows and Linux
+installers remain unsigned and experimental, with no clean-machine lifecycle
+test and no measured real-photo OCR accuracy; on those, artifacts are not
+kept off the network as they are on macOS. Existing
+[accessibility limitations](https://sovatela.eu/accessibility) remain disclosed.
+
+---
+
 # Release notes — Sovatela 1.10.8
 
 Release date: 2026-10-19 · [All releases](https://github.com/jacobla1/sovatela/releases)

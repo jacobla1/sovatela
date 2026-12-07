@@ -4,8 +4,9 @@ use std::sync::atomic::{AtomicBool, Ordering};
 pub const DEFAULT_ENDPOINT: &str = "https://api.scaleway.ai/v1";
 /// GLM-5.3. Scaleway deprecated glm-5.2 on 2026-10-16 and ends it on
 /// 2026-11-16, routing its requests to glm-5.3 meanwhile; the two have the
-/// same context, output ceiling, tools and price. Named in one place so the
-/// next change is a line here, not a rebrand: the interface says "GLM".
+/// same context, output ceiling, tools and price. The interface writes the
+/// name from `src/lib/model.js`, which a test ties to this constant, so the
+/// next change is this line and that one.
 pub const DEFAULT_MODEL: &str = "glm-5.3";
 pub const DEFAULT_MAX_TOKENS: u32 = 8192;
 
@@ -411,28 +412,37 @@ async fn response_error(response: reqwest::Response) -> CompletionError {
         .await
         .map(|b| String::from_utf8_lossy(&b).into_owned())
         .unwrap_or_default();
-    // 401 and 403 are different mistakes and want different fixes, so they no
-    // longer share one message. By far the commoner is 401: the key screen
-    // shows an access key and a secret key together, and only the secret key
-    // authenticates. Saying "rejected the API key" to someone who pasted the
-    // access key describes the symptom and hides the cause.
-    if status == reqwest::StatusCode::UNAUTHORIZED {
-        return CompletionError::new(
-            ErrorKind::Authentication,
-            "Scaleway did not accept this key. Scaleway shows two values when \
-             you create an API key — an access key and a secret key — and only \
-             the secret key works here.",
-        );
-    }
-    if status == reqwest::StatusCode::FORBIDDEN {
-        return CompletionError::new(
-            ErrorKind::Authentication,
-            "Scaleway accepted the key but refused the request. The key is \
-             valid; whoever it belongs to does not have permission to use \
-             Generative APIs in that Organization.",
-        );
+    if let Some(message) = authentication_message(status) {
+        return CompletionError::new(ErrorKind::Authentication, message);
     }
     CompletionError::new(ErrorKind::Api, completion_error_message(status, &body))
+}
+
+/// What a refused key is called in front of the person.
+///
+/// 401 and 403 used to get different messages, on the theory that 401 meant
+/// "not a key" and 403 "a valid key without permission". Scaleway does not
+/// answer that way. Checked on 2026-11-16: a random string, an unknown UUID
+/// and a key that no longer works all get **403** "insufficient permissions"
+/// from both `/models` and `/chat/completions`; only a request with no
+/// `Authorization` header at all gets 401. So the 403 message — "Scaleway
+/// accepted the key … The key is valid" — told someone who had pasted the
+/// access key, or mistyped the secret one, that their key was fine, and sent
+/// them to look at Organization permissions instead.
+///
+/// One message for both now, naming the likeliest cause first: the key screen
+/// shows an access key and a secret key together, and only the secret key
+/// works. Permissions stay in the message as the second possibility, because
+/// a 403 can still mean exactly that.
+pub fn authentication_message(status: reqwest::StatusCode) -> Option<&'static str> {
+    (status == reqwest::StatusCode::UNAUTHORIZED || status == reqwest::StatusCode::FORBIDDEN)
+        .then_some(
+            "Scaleway refused this key. Most often it is not the secret key: \
+         Scaleway shows an access key and a secret key when you create an API \
+         key, and only the secret key works here. If it is the secret key, it \
+         may have been revoked, or its owner may not have permission to use \
+         Generative APIs in that Organization.",
+        )
 }
 
 fn network_error(error: reqwest::Error) -> CompletionError {
@@ -616,6 +626,30 @@ mod tests {
         assert!(body(&options).get("reasoning_effort").is_none());
         options.reasoning_effort = Some("none".into());
         assert_eq!(body(&options)["reasoning_effort"], "none");
+    }
+
+    /// Scaleway answers 403 for a key it does not recognise, so a 403 must not
+    /// tell the person their key is valid (found building the iPhone app,
+    /// 2026-11-16).
+    #[test]
+    fn a_refused_key_is_never_called_valid() {
+        for status in [
+            reqwest::StatusCode::UNAUTHORIZED,
+            reqwest::StatusCode::FORBIDDEN,
+        ] {
+            let message = authentication_message(status).expect("a refusal");
+            assert!(message.contains("secret key"), "{status}: {message}");
+            assert!(!message.contains("is valid"), "{status}: {message}");
+            assert!(!message.contains("accepted the key"), "{status}: {message}");
+        }
+        assert_eq!(
+            authentication_message(reqwest::StatusCode::BAD_REQUEST),
+            None
+        );
+        assert_eq!(
+            authentication_message(reqwest::StatusCode::TOO_MANY_REQUESTS),
+            None
+        );
     }
 
     #[test]

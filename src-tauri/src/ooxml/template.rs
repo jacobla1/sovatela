@@ -328,7 +328,12 @@ pub fn load(name: &str, bytes: &[u8]) -> Result<Template, String> {
     super::refuse_unreadable_entries(&mut archive)?;
 
     let names: Vec<String> = (0..archive.len())
-        .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
+        .filter_map(|i| {
+            archive
+                .by_index(i)
+                .ok()
+                .and_then(|f| f.name().ok().map(|n| n.into_owned()))
+        })
         .collect();
 
     // Checked across the whole archive, not only the parts being copied: a
@@ -1885,17 +1890,24 @@ mod tests {
             BZIP2,
         );
 
-        // First, that the mechanism is real: the name is genuinely absent from
-        // the enumeration this code used to trust. Without this the test below
-        // could pass against an archive that was simply malformed.
+        // First, the premise, so the test below cannot pass against an archive
+        // that was simply malformed: this build cannot read the part. Under
+        // zip 2 that showed as `by_index` failing, which is how the part
+        // vanished from the enumeration this code used to trust. Since zip 9,
+        // `by_index` opens it and the read fails instead. The preflight must
+        // refuse it either way, because it reads each part's method.
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes[..]))
             .expect("the restamped archive must still open");
-        let seen: Vec<String> = (0..archive.len())
-            .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
-            .collect();
+        let unreadable = match archive.by_name("word/vbaProject.bin") {
+            Err(_) => true,
+            Ok(mut part) => {
+                let mut sink = Vec::new();
+                std::io::Read::read_to_end(&mut part, &mut sink).is_err()
+            }
+        };
         assert!(
-            !seen.iter().any(|n| n.contains("vbaProject")),
-            "the fixture does not reproduce the disappearance, so it proves nothing"
+            unreadable,
+            "the fixture's part can be read by this build, so this proves nothing"
         );
 
         // And that the preflight sees it anyway, by name.

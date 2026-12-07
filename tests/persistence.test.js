@@ -32,9 +32,10 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn().mockResolvedValue(tru
 
 import { invoke } from "@tauri-apps/api/core";
 import Chat from "../src/lib/Chat.svelte";
+import { MODEL_NAME } from "../src/lib/model.js";
 
 async function sendAMessage(text = "a question worth keeping") {
-  const box = screen.getByLabelText("Message GLM");
+  const box = screen.getByLabelText(`Message ${MODEL_NAME}`);
   await fireEvent.input(box, { target: { value: text } });
   await fireEvent.keyDown(box, { key: "Enter" });
 }

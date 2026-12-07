@@ -42,8 +42,8 @@ describe("Guide component", () => {
     expect(screen.getByText(/FLUX \(Black Forest Labs\)/)).toBeTruthy();
   });
 
-  // The interface says "GLM"; the Guide's table is the one place that names
-  // the exact model, so it must be the one the app requests.
+  // The Guide's model table names the model the app requests: the same
+  // constant as everywhere else, checked here where a person reads it.
   it("names the model the app actually requests", async () => {
     const { readFileSync } = await import("node:fs");
     const { join } = await import("node:path");

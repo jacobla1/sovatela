@@ -1,0 +1,904 @@
+{
+  "about": "Sync group format 1: the folder's names, group.json, device.sv and the pairing code, shared by src-tauri/src/sync/group.rs and the phone's SyncGroup.swift. Test keys only. The expected outcomes are written by hand in group.rs's tests, not taken from either implementation's output. Regenerate with: cargo test --manifest-path src-tauri/Cargo.toml write_group_vectors -- --ignored",
+  "devices": [
+    {
+      "expected": {
+        "ok": {
+          "kind": "mac",
+          "last_seen_ms": 1763452800000,
+          "name": "MacBook Air"
+        }
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"MacBook Air\"}"
+    },
+    {
+      "expected": {
+        "ok": {
+          "kind": "iphone",
+          "last_seen_ms": 1763452800000,
+          "name": "Køkkenets iPhone 🍷"
+        }
+      },
+      "text": "{\"format\":1,\"kind\":\"iphone\",\"last_seen_ms\":1763452800000,\"name\":\"Køkkenets iPhone 🍷\"}"
+    },
+    {
+      "expected": {
+        "ok": {
+          "kind": "ipad",
+          "last_seen_ms": 1763452800000,
+          "name": "Tablet"
+        }
+      },
+      "text": "{\"format\":1,\"kind\":\"ipad\",\"last_seen_ms\":1763452800000,\"name\":\"Tablet\"}"
+    },
+    {
+      "expected": {
+        "ok": {
+          "kind": "linux",
+          "last_seen_ms": 1763452800000,
+          "name": "éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé"
+        }
+      },
+      "text": "{\"format\":1,\"kind\":\"linux\",\"last_seen_ms\":1763452800000,\"name\":\"éééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééé\"}"
+    },
+    {
+      "expected": {
+        "ok": {
+          "kind": "windows",
+          "last_seen_ms": 1763452800000,
+          "name": "​"
+        }
+      },
+      "text": "{\"format\":1,\"kind\":\"windows\",\"last_seen_ms\":1763452800000,\"name\":\"​\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"ééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééééa\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"   \"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"　\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\\nmini\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_name"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_kind"
+      },
+      "text": "{\"format\":1,\"kind\":\"Mac\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_kind"
+      },
+      "text": "{\"format\":1,\"kind\":\"\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_kind"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac1\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_kind"
+      },
+      "text": "{\"format\":1,\"kind\":\"abcdefghijklmnopq\",\"last_seen_ms\":1763452800000,\"name\":\"Mac\"}"
+    },
+    {
+      "expected": {
+        "error": "newer"
+      },
+      "text": "{\"format\":2,\"name\":\"\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":0,\"name\":\"Mac\",\"kind\":\"mac\",\"last_seen_ms\":1}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":1,\"kind\":\"mac\",\"last_seen_ms\":1}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":1,\"name\":7,\"kind\":\"mac\",\"last_seen_ms\":1}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":1,\"name\":\"Mac\",\"last_seen_ms\":1}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":1,\"name\":\"Mac\",\"kind\":\"mac\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":1,\"name\":\"Mac\",\"kind\":\"mac\",\"last_seen_ms\":-1}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "not json"
+    }
+  ],
+  "format": 1,
+  "group_files": [
+    {
+      "expected": {
+        "ok": {
+          "check": "2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a",
+          "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20"
+        }
+      },
+      "text": "{\n  \"format\": 1,\n  \"group\": \"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\n  \"check\": \"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"\n}\n"
+    },
+    {
+      "expected": {
+        "ok": {
+          "check": "2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a",
+          "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20"
+        }
+      },
+      "text": "{\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\",\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"format\":1,\"note\":\"ignored\"}"
+    },
+    {
+      "expected": {
+        "error": "newer"
+      },
+      "text": "{\"format\":2,\"group\":\"not an id\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":0,\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":\"1\",\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"format\":-1,\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "{\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_group"
+      },
+      "text": "{\"format\":1,\"group\":\"4B0E5F3A-9C2D-4E71-8A6B-1D3F5C7E9A20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_group"
+      },
+      "text": "{\"format\":1,\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_group"
+      },
+      "text": "{\"format\":1,\"group\":7,\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_check"
+      },
+      "text": "{\"format\":1,\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2C4219962E47330623FF8AF1DAB4262A1A3FAF01A2DC6CF7B81366DB89A2219A\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_check"
+      },
+      "text": "{\"format\":1,\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219\"}"
+    },
+    {
+      "expected": {
+        "error": "bad_check"
+      },
+      "text": "{\"format\":1,\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\"}"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "[1]"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": "group.json"
+    },
+    {
+      "expected": {
+        "error": "malformed"
+      },
+      "text": ""
+    },
+    {
+      "expected": {
+        "error": "too_large"
+      },
+      "text": "{\"format\":1,\"group\":\"4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20\",\"check\":\"2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a\"}                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                "
+    }
+  ],
+  "ids": [
+    {
+      "id": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "valid": true
+    },
+    {
+      "id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "valid": true
+    },
+    {
+      "id": "4B0E5F3A-9C2D-4E71-8A6B-1D3F5C7E9A20",
+      "valid": false
+    },
+    {
+      "id": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a2",
+      "valid": false
+    },
+    {
+      "id": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a200",
+      "valid": false
+    },
+    {
+      "id": "4b0e5f3a9c2d-4e71-8a6b-1d3f5c7e9a20-",
+      "valid": false
+    },
+    {
+      "id": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a2g",
+      "valid": false
+    },
+    {
+      "id": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a2\n",
+      "valid": false
+    },
+    {
+      "id": "../../../../../../../../../etc/passw",
+      "valid": false
+    },
+    {
+      "id": "",
+      "valid": false
+    }
+  ],
+  "join": [
+    {
+      "expected": "ok",
+      "file_group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "file_key": "key",
+      "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "key": "key",
+      "why": "the code and the folder agree"
+    },
+    {
+      "expected": "other_group",
+      "file_group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "file_key": "key",
+      "group": "9e3c1a7b-2f4d-4b6e-8c0a-5d7f9b1e3c62",
+      "key": "key",
+      "why": "the code is for another group"
+    },
+    {
+      "expected": "wrong_key",
+      "file_group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "file_key": "key",
+      "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "key": "other_key",
+      "why": "the folder was set up with another key"
+    },
+    {
+      "expected": "other_group",
+      "file_group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "file_key": "key",
+      "group": "9e3c1a7b-2f4d-4b6e-8c0a-5d7f9b1e3c62",
+      "key": "other_key",
+      "why": "both differ: the group is named first"
+    }
+  ],
+  "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "other_key": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "pairing": [
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "ok": {
+          "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+          "key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f"
+        }
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:__________________________________________8",
+      "expected": {
+        "ok": {
+          "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+          "key": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:__________________________________________9",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8A",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:+AECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:/AECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8\n",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8:more",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:",
+      "expected": {
+        "error": "bad_key"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4B0E5F3A-9C2D-4E71-8A6B-1D3F5C7E9A20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "bad_group"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a2:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "bad_group"
+      }
+    },
+    {
+      "code": "sovatela-sync:2:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "newer"
+      }
+    },
+    {
+      "code": "sovatela-sync:10:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "newer"
+      }
+    },
+    {
+      "code": "sovatela-sync:01:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "sovatela-sync:0:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "sovatela-sync:+1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "sovatela-sync::4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": " sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "SOVATELA-SYNC:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "sovatela:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "https://sovatela.eu/",
+      "expected": {
+        "error": "not_pairing"
+      }
+    },
+    {
+      "code": "",
+      "expected": {
+        "error": "not_pairing"
+      }
+    }
+  ],
+  "pairing_code": {
+    "code": "sovatela-sync:1:4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20:AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8",
+    "group": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20"
+  },
+  "paths": [
+    {
+      "expected": {
+        "entry": "group",
+        "placeholder": false
+      },
+      "path": "group.json"
+    },
+    {
+      "expected": {
+        "entry": "group",
+        "placeholder": true
+      },
+      "path": ".group.json.icloud"
+    },
+    {
+      "expected": {
+        "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+        "entry": "device",
+        "placeholder": false
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv"
+    },
+    {
+      "expected": {
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "entry": "device",
+        "placeholder": true
+      },
+      "path": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/.device.sv.icloud"
+    },
+    {
+      "expected": {
+        "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+        "entry": "object",
+        "name": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv",
+        "placeholder": false
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+        "entry": "object",
+        "name": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv",
+        "placeholder": true
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/.9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv.icloud"
+    },
+    {
+      "expected": {
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "entry": "asset",
+        "name": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv",
+        "placeholder": false
+      },
+      "path": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "entry": "asset",
+        "name": "9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv",
+        "placeholder": true
+      },
+      "path": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/a/.9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv.icloud"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 2.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9F86D081884C7D659A2FEAA0C55AD015A3BF4F1B2B0B822CD15D6C15B0F00A08.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a0.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.SV"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv.icloud"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/.9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/..icloud"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7D1F2C4A-0B5E-4C8E-9A1D-3F6B2E8C9D01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/x/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/sub/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "../7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv/"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/group.json"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/device.sv"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "/group.json"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "group.json/"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": ".DS_Store"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/.DS_Store"
+    },
+    {
+      "expected": {
+        "entry": "ignored"
+      },
+      "path": ""
+    }
+  ],
+  "sealed_device": {
+    "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+    "file_name": "device.sv",
+    "group_id": "4b0e5f3a-9c2d-4e71-8a6b-1d3f5c7e9a20",
+    "record": {
+      "kind": "mac",
+      "last_seen_ms": 1763452800000,
+      "name": "MacBook Air"
+    },
+    "sealed": "5356533104040404040404040404040490c29982f10e7d28d4544a5646c7f45190c04488293667a94e154e605a7af08a96f3cd9d67600dd1f80ed769d5d3f9127b913083369985572af0c38556ebd2ec3254688ff31903de3ba1b6d1646d4a6e4a4d00d11d0b7b8f9d88fe"
+  },
+  "stop": [
+    {
+      "expected": {
+        "last": true,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "group.json"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "the only device: its folder and group.json go"
+    },
+    {
+      "expected": {
+        "last": false,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv",
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/device.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "another device still syncs: only this device's folder goes"
+    },
+    {
+      "expected": {
+        "last": false,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv",
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/.device.sv.icloud"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "another device iCloud hasn't downloaded yet still counts"
+    },
+    {
+      "expected": {
+        "last": false,
+        "remove": []
+      },
+      "listing": [
+        "group.json",
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "another device's objects alone still count; this device never wrote anything"
+    },
+    {
+      "expected": {
+        "last": false,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/o/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08 2.sv",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/.DS_Store",
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/a/9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "this device's conflict copies and stray files go with its folder"
+    },
+    {
+      "expected": {
+        "last": true,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          ".group.json.icloud"
+        ]
+      },
+      "listing": [
+        ".group.json.icloud",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "group.json not downloaded yet goes as its placeholder"
+    },
+    {
+      "expected": {
+        "last": true,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          ".group.json.icloud",
+          "group.json"
+        ]
+      },
+      "listing": [
+        "group.json",
+        ".group.json.icloud",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "both group.json and its placeholder listed: both go, in byte order"
+    },
+    {
+      "expected": {
+        "last": true,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "group.json"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv",
+        "e5b8d3a1-7c4f-4b2e-a6d9-1f0e3c5b7a29",
+        "e5b8d3a1-7c4f-4b2e-a6d9-1f0e3c5b7a29/.DS_Store",
+        "Not a device/device.sv",
+        "C2A9E6B4-5D3F-4A7C-8E1B-9F0D2C6A4B17/device.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "an empty folder, a stray file and a folder that isn't an id are not devices"
+    },
+    {
+      "expected": {
+        "last": true,
+        "remove": [
+          "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "group.json"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01x/device.sv"
+      ],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "a name that only begins with this device's id is not its folder"
+    },
+    {
+      "expected": {
+        "last": false,
+        "remove": [
+          "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17"
+        ]
+      },
+      "listing": [
+        "group.json",
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01/device.sv",
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/device.sv",
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17/o/.9f86d081884c7d659a2feaa0c55ad015a3bf4f1b2b0b822cd15d6c15b0f00a08.sv.icloud"
+      ],
+      "own": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "why": "the phone stops; the Mac's files stay"
+    },
+    {
+      "expected": {
+        "last": true,
+        "remove": []
+      },
+      "listing": [],
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "why": "an empty folder"
+    },
+    {
+      "expected": null,
+      "listing": [
+        "group.json",
+        "../escape/device.sv"
+      ],
+      "own": "../escape",
+      "why": "not a device id: nothing is removed"
+    },
+    {
+      "expected": null,
+      "listing": [
+        "group.json"
+      ],
+      "own": "7D1F2C4A-0B5E-4C8E-9A1D-3F6B2E8C9D01",
+      "why": "a device id in capitals is not one"
+    }
+  ]
+}

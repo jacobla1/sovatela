@@ -1,0 +1,1248 @@
+{
+  "about": "Sync merge rules, format 1, shared by src-tauri/src/sync/model.rs and the phone's SyncModel.swift. The expected outcomes are written by hand in model.rs's tests, not taken from either implementation's output. Regenerate with: cargo test --manifest-path src-tauri/Cargo.toml write_merge_vectors -- --ignored",
+  "clocks": [
+    {
+      "clock": {
+        "ms": 100,
+        "n": 0
+      },
+      "expected": {
+        "ms": 200,
+        "n": 0
+      },
+      "now": 200,
+      "op": "tick",
+      "other": null
+    },
+    {
+      "clock": {
+        "ms": 200,
+        "n": 5
+      },
+      "expected": {
+        "ms": 200,
+        "n": 6
+      },
+      "now": 150,
+      "op": "tick",
+      "other": null
+    },
+    {
+      "clock": {
+        "ms": 200,
+        "n": 4294967295
+      },
+      "expected": {
+        "ms": 201,
+        "n": 0
+      },
+      "now": 100,
+      "op": "tick",
+      "other": null
+    },
+    {
+      "clock": {
+        "ms": 100,
+        "n": 0
+      },
+      "expected": {
+        "ms": 500,
+        "n": 4
+      },
+      "now": 200,
+      "op": "observe",
+      "other": {
+        "ms": 500,
+        "n": 3
+      }
+    },
+    {
+      "clock": {
+        "ms": 500,
+        "n": 2
+      },
+      "expected": {
+        "ms": 500,
+        "n": 8
+      },
+      "now": 100,
+      "op": "observe",
+      "other": {
+        "ms": 500,
+        "n": 7
+      }
+    },
+    {
+      "clock": {
+        "ms": 300,
+        "n": 1
+      },
+      "expected": {
+        "ms": 300,
+        "n": 2
+      },
+      "now": 100,
+      "op": "observe",
+      "other": {
+        "ms": 200,
+        "n": 9
+      }
+    },
+    {
+      "clock": {
+        "ms": 100,
+        "n": 0
+      },
+      "expected": {
+        "ms": 1000,
+        "n": 0
+      },
+      "now": 1000,
+      "op": "observe",
+      "other": {
+        "ms": 50,
+        "n": 0
+      }
+    }
+  ],
+  "content": [
+    {
+      "input": {
+        "body": {
+          "messages": [
+            {
+              "content": "…",
+              "role": "user"
+            }
+          ],
+          "title": "Medical results"
+        },
+        "deleted": true,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "format": 1,
+        "hlc": {
+          "ms": 400,
+          "n": 0
+        },
+        "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+        "kind": "conversation",
+        "seen": {}
+      },
+      "kind": "envelope",
+      "read": {
+        "body": null,
+        "deleted": true,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "format": 1,
+        "hlc": {
+          "ms": 400,
+          "n": 0
+        },
+        "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+        "kind": "conversation",
+        "seen": {}
+      },
+      "why": "a deletion that still carries its body is read without it"
+    },
+    {
+      "input": {
+        "body": {
+          "messages": [
+            {
+              "content": "…",
+              "role": "user"
+            }
+          ],
+          "title": "Medical results"
+        },
+        "deleted": false,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "format": 1,
+        "hlc": {
+          "ms": 400,
+          "n": 0
+        },
+        "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+        "kind": "conversation",
+        "seen": {}
+      },
+      "kind": "envelope",
+      "read": {
+        "body": {
+          "messages": [
+            {
+              "content": "…",
+              "role": "user"
+            }
+          ],
+          "title": "Medical results"
+        },
+        "deleted": false,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "format": 1,
+        "hlc": {
+          "ms": 400,
+          "n": 0
+        },
+        "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+        "kind": "conversation",
+        "seen": {}
+      },
+      "why": "a conversation that is not deleted keeps its body"
+    },
+    {
+      "input": {
+        "created_at": "2026-11-01",
+        "deleted": true,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "hlc": {
+          "ms": 200,
+          "n": 0
+        },
+        "id": "m01",
+        "text": "Has a heart condition"
+      },
+      "kind": "memory",
+      "read": {
+        "created_at": "2026-11-01",
+        "deleted": true,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "hlc": {
+          "ms": 200,
+          "n": 0
+        },
+        "id": "m01",
+        "text": ""
+      },
+      "why": "a deleted memory that still carries its text is read without it"
+    },
+    {
+      "input": {
+        "created_at": "2026-11-01",
+        "deleted": false,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "hlc": {
+          "ms": 200,
+          "n": 0
+        },
+        "id": "m01",
+        "text": "Prefers metric units"
+      },
+      "kind": "memory",
+      "read": {
+        "created_at": "2026-11-01",
+        "deleted": false,
+        "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+        "hlc": {
+          "ms": 200,
+          "n": 0
+        },
+        "id": "m01",
+        "text": "Prefers metric units"
+      },
+      "why": "a memory that is not deleted keeps its text"
+    }
+  ],
+  "format": 1,
+  "objects": [
+    {
+      "current": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "kept": [],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "A"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 100,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 100,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "one device, one version"
+    },
+    {
+      "current": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "kept": [],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "A"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 100,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 100,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "B"
+          },
+          "deleted": false,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 200,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 100,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 200,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "the phone edited after reading the Mac's version"
+    },
+    {
+      "current": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "kept": [
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17"
+      ],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Mac's edit"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 300,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "Phone's edit"
+          },
+          "deleted": false,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 250,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 100,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 250,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "both edited the same version at once: the older edit is kept"
+    },
+    {
+      "current": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "kept": [
+        "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17"
+      ],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Mac, third edit"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 900,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 900,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "Phone's edit"
+          },
+          "deleted": false,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "the Mac's own later edits do not hide a phone edit it never saw"
+    },
+    {
+      "current": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "kept": [],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Same"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 300,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "Same"
+          },
+          "deleted": false,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 250,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 250,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "same text on both: nothing to keep"
+    },
+    {
+      "current": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "kept": [
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01"
+      ],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Mac's edit"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 350,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "deleted on the phone while edited on the Mac: the edit comes back as a copy"
+    },
+    {
+      "current": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "kept": [],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Brought back"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 500,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 500,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "edited on the Mac after the deletion arrived: the edit wins"
+    },
+    {
+      "current": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "kept": [],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Old"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 350,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "a deletion that knew the edit removes it"
+    },
+    {
+      "current": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "kept": [
+        "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01"
+      ],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Mac"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 600,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 600,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "Phone"
+          },
+          "deleted": false,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 600,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 600,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "same moment on both clocks: the device id decides, the other is kept"
+    },
+    {
+      "current": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "kept": [
+        "e5b8d3a1-7c4f-4b2e-a6d9-1f0e3c5b7a29"
+      ],
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Phone"
+          },
+          "deleted": false,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 200,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 200,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "iPad, after the phone"
+          },
+          "deleted": false,
+          "device": "e5b8d3a1-7c4f-4b2e-a6d9-1f0e3c5b7a29",
+          "format": 1,
+          "hlc": {
+            "ms": 260,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 200,
+              "n": 0
+            },
+            "e5b8d3a1-7c4f-4b2e-a6d9-1f0e3c5b7a29": {
+              "ms": 260,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": {
+            "messages": [],
+            "title": "Mac"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 300,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "three devices: a version another device built on is not kept twice"
+    }
+  ],
+  "own_copy": [
+    {
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "replaces": true,
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Old"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 350,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "deleted on the phone after it read the Mac's copy: the Mac replaces its copy"
+    },
+    {
+      "own": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "replaces": false,
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Old"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 350,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "the device that deleted it has nothing left to replace"
+    },
+    {
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "replaces": true,
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Mac's edit"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 350,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "deleted while the Mac edited it: the edit is saved as a copy, and the Mac still replaces the original"
+    },
+    {
+      "own": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "replaces": false,
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Brought back"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 500,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 500,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 300,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "edited on the Mac after the deletion arrived: it is not deleted, nothing to replace"
+    },
+    {
+      "own": "e5b8d3a1-7c4f-4b2e-a6d9-1f0e3c5b7a29",
+      "replaces": false,
+      "versions": [
+        {
+          "body": {
+            "messages": [],
+            "title": "Old"
+          },
+          "deleted": false,
+          "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+          "format": 1,
+          "hlc": {
+            "ms": 350,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            }
+          }
+        },
+        {
+          "body": null,
+          "deleted": true,
+          "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+          "format": 1,
+          "hlc": {
+            "ms": 400,
+            "n": 0
+          },
+          "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+          "kind": "conversation",
+          "seen": {
+            "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+              "ms": 350,
+              "n": 0
+            },
+            "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+              "ms": 400,
+              "n": 0
+            }
+          }
+        }
+      ],
+      "why": "a device that never had a copy writes nothing"
+    }
+  ],
+  "personal_context": [
+    {
+      "about_you": {
+        "current": "Lives in Aarhus",
+        "previous": "Lives in Copenhagen"
+      },
+      "bodies": [
+        {
+          "about_you": {
+            "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+            "hlc": {
+              "ms": 100,
+              "n": 0
+            },
+            "seen": {
+              "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+                "ms": 100,
+                "n": 0
+              }
+            },
+            "text": "Lives in Copenhagen"
+          },
+          "custom_instructions": null,
+          "memories": []
+        },
+        {
+          "about_you": {
+            "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+            "hlc": {
+              "ms": 150,
+              "n": 0
+            },
+            "seen": {
+              "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+                "ms": 150,
+                "n": 0
+              }
+            },
+            "text": "Lives in Aarhus"
+          },
+          "custom_instructions": null,
+          "memories": []
+        }
+      ],
+      "memories": [],
+      "why": "About you changed on both at once: the newer text, and the other offered back"
+    },
+    {
+      "about_you": {
+        "current": "Lives in Aarhus",
+        "previous": null
+      },
+      "bodies": [
+        {
+          "about_you": {
+            "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+            "hlc": {
+              "ms": 100,
+              "n": 0
+            },
+            "seen": {
+              "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+                "ms": 100,
+                "n": 0
+              }
+            },
+            "text": "Lives in Copenhagen"
+          },
+          "custom_instructions": null,
+          "memories": []
+        },
+        {
+          "about_you": {
+            "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+            "hlc": {
+              "ms": 150,
+              "n": 0
+            },
+            "seen": {
+              "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01": {
+                "ms": 100,
+                "n": 0
+              },
+              "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17": {
+                "ms": 150,
+                "n": 0
+              }
+            },
+            "text": "Lives in Aarhus"
+          },
+          "custom_instructions": null,
+          "memories": []
+        }
+      ],
+      "memories": [],
+      "why": "About you changed on the phone after reading the Mac's: nothing to offer back"
+    },
+    {
+      "about_you": null,
+      "bodies": [
+        {
+          "about_you": null,
+          "custom_instructions": null,
+          "memories": [
+            {
+              "created_at": "2026-11-01",
+              "deleted": false,
+              "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+              "hlc": {
+                "ms": 100,
+                "n": 0
+              },
+              "id": "m01",
+              "text": "Prefers metric units"
+            },
+            {
+              "created_at": "2026-11-02",
+              "deleted": false,
+              "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+              "hlc": {
+                "ms": 110,
+                "n": 0
+              },
+              "id": "m02",
+              "text": "Has two children"
+            }
+          ]
+        },
+        {
+          "about_you": null,
+          "custom_instructions": null,
+          "memories": [
+            {
+              "created_at": "2026-11-01",
+              "deleted": true,
+              "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+              "hlc": {
+                "ms": 200,
+                "n": 0
+              },
+              "id": "m01",
+              "text": ""
+            },
+            {
+              "created_at": "2026-11-03",
+              "deleted": false,
+              "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+              "hlc": {
+                "ms": 120,
+                "n": 0
+              },
+              "id": "m03",
+              "text": "Drinks red wine"
+            }
+          ]
+        }
+      ],
+      "memories": [
+        {
+          "deleted": true,
+          "id": "m01",
+          "text": ""
+        },
+        {
+          "deleted": false,
+          "id": "m02",
+          "text": "Has two children"
+        },
+        {
+          "deleted": false,
+          "id": "m03",
+          "text": "Drinks red wine"
+        }
+      ],
+      "why": "memories merge one by one; a deletion travels as a tombstone"
+    },
+    {
+      "about_you": null,
+      "bodies": [
+        {
+          "about_you": null,
+          "custom_instructions": null,
+          "memories": [
+            {
+              "created_at": "2026-11-04",
+              "deleted": false,
+              "device": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+              "hlc": {
+                "ms": 300,
+                "n": 0
+              },
+              "id": "m04",
+              "text": "Mac's wording"
+            }
+          ]
+        },
+        {
+          "about_you": null,
+          "custom_instructions": null,
+          "memories": [
+            {
+              "created_at": "2026-11-04",
+              "deleted": false,
+              "device": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+              "hlc": {
+                "ms": 250,
+                "n": 0
+              },
+              "id": "m04",
+              "text": "Phone's wording"
+            }
+          ]
+        }
+      ],
+      "memories": [
+        {
+          "deleted": false,
+          "id": "m04",
+          "text": "Mac's wording"
+        }
+      ],
+      "why": "the same memory edited on both: the newer edit"
+    }
+  ]
+}

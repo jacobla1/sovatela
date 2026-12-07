@@ -1,8 +1,8 @@
 {
   "schema": 2,
-  "version": "1.10.8",
-  "private_commit": "562d5a849dc6a3ea625375876bc76973959f40bb",
-  "files": 322,
-  "withheld": 9,
-  "payload_sha256": "45662ee9b970f67d04676822a25058f4161de02fa344ab2c815abaa2744fca9e"
+  "version": "1.10.9",
+  "private_commit": "71fda8caa4651355ddce4b66534c4cf4ed3fb6f4",
+  "files": 351,
+  "withheld": 11,
+  "payload_sha256": "af143c5e2cc8e7dcd5d537fcd4ea4284ff19ce13d046d0f457f3d580d50de652"
 }

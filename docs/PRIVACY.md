@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-10-18 · Applies to: Sovatela v1.10.8
+Last updated: 2026-12-07 · Applies to: Sovatela v1.10.9 · Sovatela for iPhone and iPad 1.1.0
 
 > **How this was written, since you are entitled to know.** By the publisher,
 > not by a lawyer. It is written to be accurate about what the software does,
@@ -32,9 +32,10 @@ or enforcement authority that asks for it.
 ## 2. The short version
 
 **Sovatela collects nothing.** It has no server, no account system, no
-telemetry, no analytics, and no crash reporting. The publisher receives no data
-from the application — not usage statistics, not error reports, not your
-messages.
+telemetry, no analytics, and no crash reporting of its own. The publisher
+receives no data from the application — not usage statistics, not your
+messages. On iPhone and iPad, Apple can pass on crash reports, and testers'
+feedback, as described in § 4 under *On iPhone and iPad*.
 
 Your data goes to **your own device** and to **the AI providers you choose to
 connect**, using **your own accounts** with them. A few other destinations
@@ -109,8 +110,10 @@ does: your IP address and the time. Where this page says a request sends
 | --- | --- | --- |
 | Scaleway (France) | Your Scaleway key, and nothing else — `GET /models`, asking whether the key still works | **Automatically, when the app starts**, and again when the chat view opens anew (after you leave Settings, for example). This is the connection dot in the corner |
 | Scaleway (France) | Your messages, attached file text, images, and system context | Every message |
+| Scaleway's account API (`api.scaleway.com`, France) | The key you pasted and the Access Key ID you typed; what to make (an application, a policy for the AI models only, a key); the deletion of the pasted key | Only when you press *Make a models-only key* in Settings, and only after you confirm each change in a dialog. The pasted key is used for this alone and is never stored |
+| IONOS's account and token APIs (`api.ionos.com`, Germany) | The IONOS token you pasted (on iPhone and iPad, the one you saved); what to make (a group allowed only to use the AI Model Hub, a user with the email address you typed and a random password, a token for that user); the deletion of the old token | Only when you press *Make a pictures-only token* in Settings, and only after you confirm each change in a dialog. The pasted token is used for this alone and is never stored; the password is used once, to get the new token, and is not kept |
 | Your search provider (Linkup / Qwant Staan / your SearXNG) | Search queries the model generates | Only when web search is on |
-| Your image provider (OVHcloud / Black Forest Labs / your endpoint) | Image prompts, and any reference images you attach to the request | Only when you generate an image |
+| Your image provider (IONOS / Regolo / Black Forest Labs / OVHcloud / your endpoint) | Image prompts, and any reference images you attach to the request | Only when you generate an image |
 
 **Terminal access (`claude-glm`)** is a separate case, because what it sends is
 not chosen by this app. If you set it up under Settings → Advanced, Claude Code
@@ -182,6 +185,59 @@ described it accurately since 1.5.2 while this page did not. A privacy policy
 that is wrong about the one automatic call is worse than one that says nothing,
 so it is stated here first and in the table above.
 
+### On iPhone and iPad
+
+Sovatela for iPhone and iPad is installed from Apple's App Store, or by
+testers through Apple's TestFlight. It does the same things with fewer
+destinations, and this subsection is where it differs from the rest of § 3
+and § 4.
+
+**What it stores.** Conversations, attachments and pictures, About you, your
+instructions, remembered facts and projects are files in the app's own
+storage on the device. They cannot be read while the device is locked (iOS
+Data Protection), and they are excluded from iCloud Backup and computer
+backups, so restoring a device does not bring them back. Three switches
+(recording, quick answers, suggested memories) are kept in the app's ordinary
+preferences, which a backup does include. Keys are kept in the device's
+Keychain: readable only while it is unlocked, never synced to your other
+devices and never in a backup. Deleting the app deletes its files, but iOS can
+keep an app's Keychain entries after the app is gone, so remove your keys in
+Settings first if that matters to you (and revoke them with the provider).
+
+**What it sends.** The table above applies, with these differences:
+
+- No *Check for updates*, no price check and no terminal access: the App
+  Store delivers updates, prices are those bundled with the build, and there
+  is no terminal on the device. The account APIs (Scaleway's and IONOS's)
+  are used from 1.1, by *Make a key for the AI models only* and *Make a token
+  for pictures only*, starting from the key or token saved on the device.
+- The connection check (the table's first row) runs when the app opens, each
+  time it returns to the foreground, and when you tap the status dot.
+- Before a key is saved, the first screen says what is sent to Scaleway and
+  asks you to agree. Search and image providers are off until you set them
+  up in Settings, where the same is said for each.
+- Pages the model reads, and the image delivery address, are fetched from the
+  device as § 4 describes, with addresses on your own network refused.
+- Artifacts run in a web view with every network request blocked by rule
+  and every navigation refused. This is tested in the app's own test suite
+  against a listener in the iOS simulator; it has not been independently
+  reviewed.
+- Documents and scanned pages are read on the device (scanned pages by the
+  device's own text recognition); only their text is sent, as part of your
+  message.
+
+**Apple.** Apple delivers the app and handles your Apple Account under its own
+terms; the publisher sees none of that, only aggregate counts in App Store
+Connect (downloads, and usage figures from people who chose to share them).
+If you chose, in iOS Settings → Privacy & Security → Analytics &
+Improvements, to share with app developers, Apple passes crash reports for
+this app to the publisher. **Through TestFlight**, Apple also passes on crash
+reports from testers, and any feedback a tester chooses to send (text and
+screenshots), with the tester's name or email address as TestFlight knows it.
+A crash report describes the device, its iOS version and the code that was
+running when the app stopped. The publisher reads them in App Store Connect
+and Xcode, does not copy them elsewhere, and uses them only to fix the app.
+
 ## 5. Legal basis and roles
 
 The publisher is a controller for one narrow thing:
@@ -189,6 +245,7 @@ The publisher is a controller for one narrow thing:
 | What | Legal basis |
 | --- | --- |
 | **Direct correspondence** — support, security and privacy email | Legitimate interests (Art. 6(1)(f)): answering the message you sent |
+| **Crash reports and TestFlight feedback** that Apple passes on (iPhone and iPad, § 4) | Legitimate interests (Art. 6(1)(f)): finding and fixing faults in the app. Apple holds them under its retention rules; the publisher keeps no copy |
 
 That is the whole of it. The website is not a second entry — it is hosted by
 GitHub Pages, and we keep no logs of it. See § 6.

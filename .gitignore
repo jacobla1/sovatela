@@ -70,3 +70,9 @@ qa/office-oracle/out/
 # Generated template fixtures — one of them makes Word fetch a URL, and it is
 # rebuilt by qa/templates/make-fixtures.py whenever it is needed.
 qa/templates/out/
+
+# iPhone app (Xcode per-user state and local builds)
+ios/**/xcuserdata/
+ios/build/
+ios/DerivedData/
+ios/xcodebuild.log

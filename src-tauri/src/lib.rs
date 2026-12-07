@@ -12,6 +12,8 @@ pub mod doc_confinement;
 pub mod doc_confinement_windows;
 pub mod doc_sandbox;
 pub mod glm;
+pub mod iam;
+pub mod ionos_iam;
 pub mod ocr;
 pub mod ooxml;
 #[cfg(all(target_os = "macos", feature = "pdf-comparison"))]
@@ -21,6 +23,7 @@ pub mod pdf_text;
 #[global_allocator]
 static ALLOCATOR: doc_sandbox::CappedAllocator = doc_sandbox::CappedAllocator;
 pub mod pricing;
+pub mod sync;
 pub mod update;
 pub mod usage;
 pub mod workspace;
@@ -329,6 +332,10 @@ struct Secrets {
     #[serde(default)]
     ovh_key: String,
     #[serde(default)]
+    ionos_key: String,
+    #[serde(default)]
+    regolo_key: String,
+    #[serde(default)]
     searxng_token: String,
     #[serde(default)]
     image_token: String,
@@ -358,6 +365,16 @@ struct Secrets {
     /// counts what the app itself sent.
     #[serde(default)]
     claude_glm_api_key: String,
+    /// The sync group's key, base64, when sync is on (`sync::app`). It lives
+    /// here, with the other secrets, and never in a file or the sync folder.
+    #[serde(default)]
+    sync_group_key: String,
+    /// The key before a new one, only while the change is under way
+    /// (`sync::app::finish_new_key`): a change cut short is finished at the
+    /// next round rather than leaving this Mac with a key the folder doesn't
+    /// have. Empty otherwise.
+    #[serde(default)]
+    sync_previous_key: String,
 }
 
 static SECRETS_CACHE: std::sync::Mutex<Option<Secrets>> = std::sync::Mutex::new(None);
@@ -810,6 +827,119 @@ async fn set_terminal_key(key: String) -> Result<(), String> {
     })
 }
 
+/// Makes a key that can only call the models, from a broader key the person
+/// pastes, with their consent at each step (`iam.rs` has the sequence). The
+/// pasted key is held for this call only, goes only to Scaleway's account API,
+/// and is never stored. The webview gets back the outcome and nothing secret.
+#[tauri::command]
+async fn make_models_only_key(
+    app: tauri::AppHandle,
+    key: String,
+    access_key: String,
+    terminal: bool,
+) -> Result<iam::Outcome, String> {
+    use zeroize::Zeroize;
+    let mut key = key;
+    let secret = zeroize::Zeroizing::new(key.trim().to_string());
+    key.zeroize();
+    let client = http_client()?;
+    let models = base_url();
+    let setup = iam::Setup {
+        client: &client,
+        iam_base: iam::IAM_BASE,
+        models_base: &models,
+        // A new policy can take a minute or two to apply.
+        policy_wait: iam::Timing {
+            attempts: 36,
+            interval: std::time::Duration::from_secs(5),
+        },
+        revoke_wait: iam::Timing {
+            attempts: 6,
+            interval: std::time::Duration::from_secs(5),
+        },
+        names: iam::Names::now(),
+    };
+    let outcome = iam::run(
+        &setup,
+        &secret,
+        access_key.trim(),
+        terminal,
+        |d: iam::Dialog| {
+            let app = app.clone();
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    confirm_destructive(&app, &d.title, &d.message, &d.confirm)
+                })
+                .await
+                .unwrap_or(false)
+            }
+        },
+        |chat, term| {
+            update_secrets(|s| {
+                s.scaleway_api_key = chat.secret.to_string();
+                if let Some(t) = term {
+                    s.claude_glm_api_key = t.secret.to_string();
+                }
+            })
+        },
+    )
+    .await;
+    Ok(outcome)
+}
+
+/// Makes an IONOS token that can only use the AI Model Hub, from a broader
+/// token the person pastes, with their consent at each step (`ionos_iam.rs`
+/// has the sequence). The pasted token is held for this call only, goes only
+/// to IONOS, and is never stored; nor is the password made for the new user.
+/// The webview gets back the outcome and nothing secret.
+#[tauri::command]
+async fn make_pictures_only_token(
+    app: tauri::AppHandle,
+    token: String,
+    email: String,
+) -> Result<ionos_iam::Outcome, String> {
+    use zeroize::Zeroize;
+    let mut token = token;
+    let secret = zeroize::Zeroizing::new(token.trim().to_string());
+    token.zeroize();
+    let password = ionos_iam::new_password()?;
+    let client = http_client()?;
+    let wait = |attempts, secs| iam::Timing {
+        attempts,
+        interval: std::time::Duration::from_secs(secs),
+    };
+    let setup = ionos_iam::Setup {
+        client: &client,
+        cloud_base: ionos_iam::CLOUD_BASE,
+        auth_base: ionos_iam::AUTH_BASE,
+        models_base: ionos_iam::MODELS_BASE,
+        request_wait: wait(30, 2),
+        // A new user, and its group's right, can take a while to apply.
+        access_wait: wait(36, 5),
+        revoke_wait: wait(6, 5),
+        names: ionos_iam::Names::now(),
+    };
+    let outcome = ionos_iam::run(
+        &setup,
+        &secret,
+        email.trim(),
+        &password,
+        |d: ionos_iam::Dialog| {
+            let app = app.clone();
+            async move {
+                tokio::task::spawn_blocking(move || {
+                    confirm_destructive(&app, &d.title, &d.message, &d.confirm)
+                })
+                .await
+                .unwrap_or(false)
+            }
+        },
+        |new| update_secrets(|s| s.ionos_key = new.to_string()),
+    )
+    .await;
+    Ok(outcome)
+}
+
 /// Cheap check that a key works: hit the models endpoint (no tokens billed).
 #[tauri::command]
 async fn validate_key(key: String) -> Result<bool, String> {
@@ -1094,7 +1224,7 @@ struct AppSettings {
     #[serde(default)]
     image_model: String, // model name to send (e.g. "flux" for a LiteLLM proxy)
     #[serde(default)]
-    image_provider: String, // "ovh" (SDXL) | "bfl" (FLUX) | "custom" (OpenAI-images endpoint)
+    image_provider: String, // "ionos" (FLUX.2 klein) | "regolo" (Qwen-Image) | "bfl" (FLUX) | "ovh" (SDXL) | "custom" (OpenAI-images endpoint)
     #[serde(default)]
     bfl_key: String, // Black Forest Labs API key (native provider)
     #[serde(default)]
@@ -1583,6 +1713,10 @@ struct ImageSettings {
     #[serde(default)]
     ovh_key: String,
     #[serde(default)]
+    ionos_key: String,
+    #[serde(default)]
+    regolo_key: String,
+    #[serde(default)]
     url: String,
     #[serde(default)]
     token: String,
@@ -1592,6 +1726,10 @@ struct ImageSettings {
     bfl_key_set: bool,
     #[serde(default)]
     ovh_key_set: bool,
+    #[serde(default)]
+    ionos_key_set: bool,
+    #[serde(default)]
+    regolo_key_set: bool,
     #[serde(default)]
     token_set: bool,
     /// Which provider an empty setting resolves to. Serialized so the
@@ -1604,7 +1742,12 @@ struct ImageSettings {
 }
 
 /// Which image provider a settings snapshot means. An empty provider is the
-/// recommended sovereign option (OVHcloud) unless a custom URL is already set.
+/// recommended sovereign option (IONOS) unless a custom URL is already set.
+///
+/// The default was OVHcloud until OVHcloud announced SDXL's retirement on
+/// 10 February 2027. Moving it strands nobody: saving image settings has always
+/// stored the provider chosen, so everyone who entered an OVHcloud key has
+/// "ovh" stored, and an empty provider means image settings were never saved.
 ///
 /// Both the generator and the interface ask this rather than deciding for
 /// themselves. They used to decide separately and disagreed: the backend
@@ -1619,7 +1762,7 @@ fn resolve_image_provider(s: &AppSettings) -> &str {
     } else if !s.image_url.trim().is_empty() {
         "custom"
     } else {
-        "ovh"
+        "ionos"
     }
 }
 
@@ -1628,6 +1771,8 @@ fn image_is_configured(s: &AppSettings, sec: &Secrets) -> bool {
     match resolve_image_provider(s) {
         "custom" => !s.image_url.trim().is_empty(),
         "ovh" => !sec.ovh_key.trim().is_empty(),
+        "ionos" => !sec.ionos_key.trim().is_empty(),
+        "regolo" => !sec.regolo_key.trim().is_empty(),
         _ => !sec.bfl_key.trim().is_empty(),
     }
 }
@@ -1644,11 +1789,15 @@ async fn get_image_settings(app: tauri::AppHandle) -> Result<ImageSettings, Stri
         bfl_key: String::new(),
         bfl_model: s.bfl_model,
         ovh_key: String::new(),
+        ionos_key: String::new(),
+        regolo_key: String::new(),
         url: s.image_url,
         token: String::new(),
         model: s.image_model,
         bfl_key_set: !sec.bfl_key.trim().is_empty(),
         ovh_key_set: !sec.ovh_key.trim().is_empty(),
+        ionos_key_set: !sec.ionos_key.trim().is_empty(),
+        regolo_key_set: !sec.regolo_key.trim().is_empty(),
         token_set: !sec.image_token.trim().is_empty(),
         provider_resolved,
         configured,
@@ -1667,6 +1816,8 @@ async fn set_image_settings(app: tauri::AppHandle, settings: ImageSettings) -> R
 
     let has_new_secret = !settings.bfl_key.trim().is_empty()
         || !settings.ovh_key.trim().is_empty()
+        || !settings.ionos_key.trim().is_empty()
+        || !settings.regolo_key.trim().is_empty()
         || !settings.token.trim().is_empty();
     if has_new_secret || !keep_token {
         update_secrets(|sec| {
@@ -1676,8 +1827,14 @@ async fn set_image_settings(app: tauri::AppHandle, settings: ImageSettings) -> R
             if let Some(v) = trimmed_nonempty(&settings.ovh_key) {
                 sec.ovh_key = v;
             }
+            if let Some(v) = trimmed_nonempty(&settings.ionos_key) {
+                sec.ionos_key = v;
+            }
+            if let Some(v) = trimmed_nonempty(&settings.regolo_key) {
+                sec.regolo_key = v;
+            }
             // Same rule as the search token above, same reason: this panel
-            // also carries BFL and OVH keys, and saving one of those must not
+            // also carries the BFL, OVH, IONOS and Regolo keys, and saving one of those must not
             // re-describe which host the custom endpoint's token belongs to.
             if let Some(v) = trimmed_nonempty(&settings.token) {
                 sec.image_token = v;
@@ -1903,7 +2060,9 @@ fn set_memory_settings(app: tauri::AppHandle, settings: MemorySettings) -> Resul
     s.about_you = settings.about_you.trim().to_string();
     s.custom_instructions = settings.custom_instructions.trim().to_string();
     s.auto_memory = settings.auto_memory;
-    save_settings(&app, &s)
+    save_settings(&app, &s)?;
+    sync::app::poke();
+    Ok(())
 }
 
 // ---------- Workspace (the folder the agent may read/write) ----------
@@ -2051,6 +2210,33 @@ fn build_system_prompt(s: &AppSettings) -> Option<String> {
     Some(p)
 }
 
+/// Everything personal in front of a chat, in this order: About you and the
+/// custom instructions, the remembered facts, then the chat's project. None
+/// when all three are empty.
+///
+/// The phone builds the same text (`ios/Sovatela/Core/PersonalPrompt.swift`),
+/// so a chat gets the same instructions on either device;
+/// `tests/prompt-vectors.json` holds this function's output for both to meet.
+fn personal_context(
+    s: &AppSettings,
+    memories: &[MemoryItem],
+    project: Option<&Project>,
+) -> Option<String> {
+    let parts: Vec<String> = [
+        build_system_prompt(s),
+        build_memory_facts(memories),
+        project.and_then(build_project_context),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if parts.is_empty() {
+        None
+    } else {
+        Some(parts.join("\n\n"))
+    }
+}
+
 // ---------- Auto-memory (facts remembered across conversations) ----------
 
 #[derive(serde::Serialize, serde::Deserialize, Clone)]
@@ -2151,6 +2337,7 @@ async fn add_memories(
         });
     }
     save_memories(&app, &items)?;
+    sync::app::poke();
     Ok(items)
 }
 
@@ -2159,6 +2346,7 @@ async fn delete_memory(app: tauri::AppHandle, id: String) -> Result<Vec<MemoryIt
     let mut items = load_memories(&app)?;
     items.retain(|m| m.id != id);
     save_memories(&app, &items)?;
+    sync::app::poke();
     Ok(items)
 }
 
@@ -3032,6 +3220,21 @@ async fn bfl_generate(
     Err("Black Forest Labs: timed out waiting for the image".into())
 }
 
+/// IONOS AI Model Hub's image endpoint (Berlin) and the model Sovatela asks
+/// for: FLUX.2 [klein] 4B, Black Forest Labs' open-weights (Apache 2.0) model,
+/// which IONOS runs on its own hardware in Germany. OpenAI-images wire format;
+/// IONOS answers with `b64_json` only.
+const IONOS_IMAGE_URL: &str = "https://openai.inference.de-txl.ionos.com/v1/images/generations";
+const IONOS_IMAGE_MODEL: &str = "black-forest-labs/FLUX.2-klein-4B";
+
+/// Regolo.ai's image endpoint and the model Sovatela asks for: Qwen-Image,
+/// Alibaba's open-weights (Apache 2.0) model, which Seeweb (Italy) runs in its
+/// own European data centres. Unlike IONOS, Regolo sells to private people, so
+/// it is the sovereign choice for anyone without a company. OpenAI-images wire
+/// format, `b64_json` back; errors are OpenAI-shaped (`error.message`).
+const REGOLO_IMAGE_URL: &str = "https://api.regolo.ai/v1/images/generations";
+const REGOLO_IMAGE_MODEL: &str = "Qwen-Image";
+
 /// OVHcloud AI Endpoints' SDXL image model — a French, EU-sovereign managed
 /// endpoint. Hosted in OVHcloud's Gravelines (FR) datacentre.
 const OVH_IMAGE_URL: &str =
@@ -3142,6 +3345,138 @@ async fn ovh_generate(
     // out-of-memory kill. The type comes from the bytes and the read is capped.
     let bytes = read_capped(resp, MAX_IMAGE_BYTES, "The generated image").await?;
     image_data_url(&bytes, "OVHcloud's reply")
+}
+
+/// IONOS FLUX.2 [klein] generation: bearer token, OpenAI-images JSON in,
+/// `data[0].b64_json` out, decoded and checked by its bytes.
+async fn ionos_generate(
+    client: &reqwest::Client,
+    key: &str,
+    prompt: &str,
+    cancel: &Option<Arc<AtomicBool>>,
+) -> Result<String, String> {
+    if is_cancelled(cancel) {
+        return Err("Stopped.".into());
+    }
+    let resp = client
+        .post(IONOS_IMAGE_URL)
+        .bearer_auth(key)
+        .json(&ionos_body(prompt))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = read_error_text(resp).await;
+        return Err(format!(
+            "IONOS returned {status}: {}",
+            ionos_error_message(&text)
+        ));
+    }
+    const MAX_IMAGE_JSON_BYTES: usize = MAX_IMAGE_BYTES * 4 / 3 + 64 * 1024;
+    let body = read_capped(resp, MAX_IMAGE_JSON_BYTES, "IONOS's reply").await?;
+    ionos_image(&body)
+}
+
+/// The request IONOS gets: one 1024 × 1024 picture, as PNG, inline.
+fn ionos_body(prompt: &str) -> serde_json::Value {
+    serde_json::json!({
+        "model": IONOS_IMAGE_MODEL,
+        "prompt": prompt,
+        "n": 1,
+        "size": "1024x1024",
+        "output_format": "png",
+        "response_format": "b64_json"
+    })
+}
+
+/// IONOS's errors are `{"httpStatus":…,"messages":[{"errorCode":…,"message":…}]}`;
+/// show the message when there is one, the (already clamped) text otherwise.
+fn ionos_error_message(text: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| {
+            v["messages"][0]["message"]
+                .as_str()
+                .map(glm::clamp_provider_text)
+        })
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| text.to_string())
+}
+
+/// The picture in an IONOS reply, as a data URL this app wrote.
+fn ionos_image(body: &[u8]) -> Result<String, String> {
+    b64_json_image(body, "IONOS")
+}
+
+/// The picture in an OpenAI-images reply that carries it inline
+/// (`data[0].b64_json`), decoded and checked by its bytes. `who` names the
+/// provider in the errors.
+fn b64_json_image(body: &[u8], who: &str) -> Result<String, String> {
+    let v: serde_json::Value =
+        serde_json::from_slice(body).map_err(|_| format!("{who}'s reply was not valid JSON."))?;
+    let b64 = v["data"][0]["b64_json"]
+        .as_str()
+        .map(str::trim)
+        .filter(|b| !b.is_empty())
+        .ok_or_else(|| format!("{who}'s reply held no image."))?;
+    let bytes = BASE64_STANDARD
+        .decode(b64.as_bytes())
+        .map_err(|_| format!("{who}'s reply could not be read as an image."))?;
+    image_data_url(&bytes, &format!("{who}'s reply"))
+}
+
+/// Regolo Qwen-Image generation: bearer key, OpenAI-images JSON in,
+/// `data[0].b64_json` out, decoded and checked by its bytes.
+async fn regolo_generate(
+    client: &reqwest::Client,
+    key: &str,
+    prompt: &str,
+    cancel: &Option<Arc<AtomicBool>>,
+) -> Result<String, String> {
+    if is_cancelled(cancel) {
+        return Err("Stopped.".into());
+    }
+    let resp = client
+        .post(REGOLO_IMAGE_URL)
+        .bearer_auth(key)
+        .json(&regolo_body(prompt))
+        .send()
+        .await
+        .map_err(|e| e.to_string())?;
+    if !resp.status().is_success() {
+        let status = resp.status();
+        let text = read_error_text(resp).await;
+        return Err(format!(
+            "Regolo returned {status}: {}",
+            openai_error_message(&text)
+        ));
+    }
+    const MAX_IMAGE_JSON_BYTES: usize = MAX_IMAGE_BYTES * 4 / 3 + 64 * 1024;
+    let body = read_capped(resp, MAX_IMAGE_JSON_BYTES, "Regolo's reply").await?;
+    b64_json_image(&body, "Regolo")
+}
+
+/// The request Regolo gets: one 1024 × 1024 picture, inline. The same fields
+/// the custom endpoint sends, which is how Regolo was first tried.
+fn regolo_body(prompt: &str) -> serde_json::Value {
+    serde_json::json!({
+        "model": REGOLO_IMAGE_MODEL,
+        "prompt": prompt,
+        "n": 1,
+        "size": "1024x1024",
+        "response_format": "b64_json"
+    })
+}
+
+/// OpenAI-shaped errors are `{"error":{"message":…}}`; show the message when
+/// there is one, the (already clamped) text otherwise.
+fn openai_error_message(text: &str) -> String {
+    serde_json::from_str::<serde_json::Value>(text)
+        .ok()
+        .and_then(|v| v["error"]["message"].as_str().map(glm::clamp_provider_text))
+        .filter(|m| !m.trim().is_empty())
+        .unwrap_or_else(|| text.to_string())
 }
 
 /// Generate from an OpenAI-images-style endpoint (LiteLLM, a GPU server, etc.).
@@ -3356,6 +3691,42 @@ async fn generate_image(
             format!("Custom · {}", s.image_model.trim())
         };
         return Ok(GeneratedImage { image, model });
+    }
+
+    if provider == "ionos" {
+        let Some(key) = load_secrets()
+            .ok()
+            .and_then(|sec| trimmed_nonempty(&sec.ionos_key))
+        else {
+            return Err("No IONOS token set — add one in Settings → Image generation.".into());
+        };
+        if !references.is_empty() {
+            return Err(REFERENCE_UNSUPPORTED.into());
+        }
+        let image = ionos_generate(&client, key.trim(), &prompt, &cancel).await?;
+        usage::record_image("ionos", "ionos-flux-2-klein-4b", 1);
+        return Ok(GeneratedImage {
+            image,
+            model: "IONOS · FLUX.2 [klein] 4B".into(),
+        });
+    }
+
+    if provider == "regolo" {
+        let Some(key) = load_secrets()
+            .ok()
+            .and_then(|sec| trimmed_nonempty(&sec.regolo_key))
+        else {
+            return Err("No Regolo key set — add one in Settings → Image generation.".into());
+        };
+        if !references.is_empty() {
+            return Err(REFERENCE_UNSUPPORTED.into());
+        }
+        let image = regolo_generate(&client, key.trim(), &prompt, &cancel).await?;
+        usage::record_image("regolo", "regolo-qwen-image", 1);
+        return Ok(GeneratedImage {
+            image,
+            model: "Regolo · Qwen-Image".into(),
+        });
     }
 
     if provider == "ovh" {
@@ -4638,7 +5009,12 @@ fn zip_entry_names(bytes: &[u8]) -> Vec<String> {
         return Vec::new();
     }
     (0..archive.len())
-        .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
+        .filter_map(|i| {
+            archive
+                .by_index(i)
+                .ok()
+                .and_then(|f| f.name().ok().map(|n| n.into_owned()))
+        })
         .collect()
 }
 
@@ -4860,7 +5236,7 @@ fn presentation_slide_order<R: std::io::Read + std::io::Seek>(
     slide_id_order(&pres)
         .into_iter()
         .filter_map(|rid| by_id.get(&rid).cloned())
-        .map(|target| format!("ppt/{}", target.trim_start_matches("./")))
+        .map(|target| package_part("ppt", &target))
         .collect()
 }
 
@@ -5060,7 +5436,7 @@ fn workbook_sheets<R: std::io::Read + std::io::Seek>(
                     }
                 }
                 if let Some(target) = by_id.get(&rid) {
-                    let part = format!("xl/{}", target.trim_start_matches("./"));
+                    let part = package_part("xl", target);
                     let label = if name.is_empty() {
                         format!("Sheet {}", out.len() + 1)
                     } else {
@@ -5267,10 +5643,33 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
+/// Where a relationship target points inside the package.
+///
+/// A target is relative to the folder of the part that names it, unless it
+/// starts with `/`, which OOXML allows and which means the package root. That
+/// form used to be joined onto the folder as `xl//xl/worksheets/…`, which names
+/// nothing, so a workbook written that way lost the sheet without a word.
+fn package_part(folder: &str, target: &str) -> String {
+    match target.strip_prefix('/') {
+        Some(from_root) => from_root.to_string(),
+        None => format!("{folder}/{}", target.trim_start_matches("./")),
+    }
+}
+
+/// An attribute's value, its entities decoded.
+///
+/// It used to be the raw bytes. In a number format that matters: Excel writes
+/// `"days" 0` as `&quot;days&quot; 0`, and read raw the quotation marks were
+/// not there, so the letters inside them counted and the column was shown as
+/// dates.
 fn attr_by_local(e: &quick_xml::events::BytesStart, want: &[u8]) -> Option<String> {
     e.attributes().flatten().find_map(|a| {
-        (local(a.key.as_ref()) == want)
-            .then(|| String::from_utf8_lossy(a.value.as_ref()).into_owned())
+        (local(a.key.as_ref()) == want).then(|| {
+            let raw = String::from_utf8_lossy(a.value.as_ref());
+            quick_xml::escape::unescape(&raw)
+                .map(|v| v.into_owned())
+                .unwrap_or_else(|_| raw.into_owned())
+        })
     })
 }
 
@@ -5311,6 +5710,23 @@ fn sheet_rows(xml: &str, shared: &[String], dates: &[bool]) -> Vec<Vec<String>> 
             Ok(Event::Text(t)) if capturing => {
                 if let Ok(text) = t.xml10_content() {
                     value.push_str(&text);
+                }
+            }
+            // A reference inside a value: `A &amp; B` in an inline string.
+            // There was no arm for it, so the character was dropped and the
+            // cell read "A  B".
+            Ok(Event::GeneralRef(r)) if capturing => {
+                if let Ok(Some(c)) = r.resolve_char_ref() {
+                    value.push(c);
+                } else if let Ok(name) = r.decode() {
+                    match quick_xml::escape::resolve_predefined_entity(&name) {
+                        Some(text) => value.push_str(text),
+                        None => {
+                            value.push('&');
+                            value.push_str(&name);
+                            value.push(';');
+                        }
+                    }
                 }
             }
             Ok(Event::End(e)) => match local(e.name().as_ref()) {
@@ -7521,16 +7937,15 @@ async fn run_chat<R: tauri::Runtime>(
     // fresh on every send and never stored in the saved conversation, so it
     // can't go stale or double-inject when a past chat is reopened.
     let mut system_parts: Vec<String> = Vec::new();
-    if let Some(memory) = build_system_prompt(&settings) {
-        system_parts.push(memory);
-    }
-    if let Some(facts) = build_memory_facts(&load_memories(&app)?) {
-        system_parts.push(facts);
-    }
-    if let Some(pid) = project_id.as_deref().filter(|s| !s.is_empty()) {
-        if let Some(ctx) = build_project_context(&app, pid) {
-            system_parts.push(ctx);
-        }
+    let memories = load_memories(&app)?;
+    // A project that cannot be opened adds nothing, as before: the chat still
+    // goes out, without that project's instructions.
+    let project = project_id
+        .as_deref()
+        .filter(|s| !s.is_empty())
+        .and_then(|pid| load_project(&app, pid).ok());
+    if let Some(personal) = personal_context(&settings, &memories, project.as_ref()) {
+        system_parts.push(personal);
     }
     let workspace_root = granted_workspace(&app, &settings);
     if let Ok(Some(_)) = workspace_root {
@@ -8560,6 +8975,7 @@ async fn save_conversation(
             title_custom: conversation.title_custom,
         },
     );
+    sync::app::poke();
     Ok(true)
 }
 
@@ -9556,6 +9972,7 @@ async fn rename_conversation(
         m.title_custom = true;
         write_conv_index(&dir, &index);
     }
+    sync::app::poke();
     Ok(clean)
 }
 
@@ -9635,6 +10052,7 @@ async fn delete_conversation(app: tauri::AppHandle, id: String) -> Result<(), St
         delete_assets_of(&dir, &safe);
         remove_from_conv_index(&dir, &id);
     }
+    sync::app::poke();
     Ok(())
 }
 
@@ -9732,15 +10150,26 @@ fn deletion_report(left: &[std::path::PathBuf]) -> String {
 /// wrote: the history folder may be a user-chosen folder with other files.
 #[tauri::command]
 async fn delete_all_data(app: tauri::AppHandle) -> Result<(), String> {
+    let syncing = sync::app::is_on(&app);
     let approved = tokio::task::spawn_blocking({
         let app = app.clone();
         move || {
+            let mut message = String::from(
+                "This permanently deletes all chats (and their images), projects, \
+                 remembered facts, and your personalization text from this device. \
+                 Your API keys and provider settings are kept.",
+            );
+            if syncing {
+                message.push_str(
+                    "\n\nSync stops too: this Mac's sealed files are removed from the sync \
+                     folder. Your other devices keep what they have.",
+                );
+            }
+            message.push_str("\n\nThis cannot be undone.");
             confirm_destructive(
                 &app,
                 "Delete all chats, projects & memory?",
-                "This permanently deletes all chats (and their images), projects, \
-                 remembered facts, and your personalization text from this device. \
-                 Your API keys and provider settings are kept.\n\nThis cannot be undone.",
+                &message,
                 "Delete everything",
             )
         }
@@ -9749,6 +10178,11 @@ async fn delete_all_data(app: tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     if !approved {
         return Err(CANCELLED.into());
+    }
+    // First, so a deletion that follows isn't sent to the other devices as
+    // tombstones: stopping is what was asked, not deleting there.
+    if syncing {
+        sync::app::stop_quietly(&app)?;
     }
 
     let dir = conversations_dir(&app)?;
@@ -9977,8 +10411,11 @@ fn project_refusal(project: &Project) -> Option<String> {
     None
 }
 
-fn build_project_context<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str) -> Option<String> {
-    let proj = load_project(app, id).ok()?;
+/// A project's part of the system prompt, or None when it adds nothing.
+///
+/// Takes the project rather than loading it, so the phone's port can be
+/// checked against this exact function (`tests/prompt-vectors.json`).
+fn build_project_context(proj: &Project) -> Option<String> {
     let instr = proj.instructions.trim();
     let mut p = String::new();
     if !instr.is_empty() {
@@ -10060,7 +10497,9 @@ async fn save_project(app: tauri::AppHandle, project: Project) -> Result<(), Str
     }
     let path = project_path(&app, &project.id)?;
     let json = serde_json::to_string_pretty(&project).map_err(|e| e.to_string())?;
-    write_atomic(&path, &json)
+    write_atomic(&path, &json)?;
+    sync::app::poke();
+    Ok(())
 }
 
 #[tauri::command]
@@ -10179,6 +10618,7 @@ async fn delete_project(app: tauri::AppHandle, id: String) -> Result<(), String>
             detach_conversations_from_project(&dir, &id);
         }
     }
+    sync::app::poke();
     removed
 }
 
@@ -10221,6 +10661,24 @@ mod tests {
             .map(|n| n.trim().to_string())
             .filter(|n| !n.is_empty() && !n.starts_with("//"))
             .collect()
+    }
+
+    /// The source a registered command is defined in, and its name there. A
+    /// command registered from a module (`sync::app::sync_stop`) is read from
+    /// that module's file, so it is held to the same checks as the rest; a
+    /// module not listed here fails, rather than going unchecked.
+    fn source_of(src: &str, name: &str) -> (String, String) {
+        match name.rsplit_once("::") {
+            None => (src.to_string(), name.to_string()),
+            Some(("sync::app", short)) => (
+                include_str!("sync/app.rs").replace("\r\n", "\n"),
+                short.to_string(),
+            ),
+            Some((module, _)) => panic!(
+                "{name} is registered from {module}: add its file to source_of, so its \
+                 commands are checked too"
+            ),
+        }
     }
 
     /// The parameter list of `fn name(...)`, brackets balanced.
@@ -10322,7 +10780,8 @@ mod tests {
         let src = lib_source();
         let mut offenders = Vec::new();
         for name in registered_commands(&src) {
-            let params = params_of(&src, &name);
+            let (file, short) = source_of(&src, &name);
+            let params = params_of(&file, &short);
             // A path by type, or by the name people give one.
             let by_type = params.contains("PathBuf") || params.contains("HistorySettings");
             let by_name = params
@@ -11089,15 +11548,16 @@ mod tests {
         ];
         let mut checked = 0;
         for name in registered_commands(&src) {
-            let needle = format!("fn {name}(");
-            let Some(at) = src.find(&needle) else {
+            let (file, short) = source_of(&src, &name);
+            let needle = format!("fn {short}(");
+            let Some(at) = file.find(&needle) else {
                 continue;
             };
-            let body = &src[at..at + src[at..].find("\n}\n").unwrap_or(src.len() - at)];
+            let body = &file[at..at + file[at..].find("\n}\n").unwrap_or(file.len() - at)];
             if opens_a_dialog.iter().any(|d| body.contains(d)) {
                 checked += 1;
                 assert!(
-                    src[..at].ends_with("async "),
+                    file[..at].ends_with("async "),
                     "{name} opens a dialog but is not async, so it hangs the app"
                 );
             }
@@ -13377,8 +13837,8 @@ mod tests {
     }
 
     #[test]
-    fn an_unset_provider_means_ovhcloud() {
-        assert_eq!(resolve_image_provider(&img_settings("", "")), "ovh");
+    fn an_unset_provider_means_ionos() {
+        assert_eq!(resolve_image_provider(&img_settings("", "")), "ionos");
         // …unless a custom endpoint is already configured.
         assert_eq!(
             resolve_image_provider(&img_settings("", "https://example.invalid/v1")),
@@ -13399,11 +13859,100 @@ mod tests {
         let s = img_settings("ovh", "");
         assert!(image_is_configured(&s, &img_secrets("", "OVH-KEY")));
         assert!(!image_is_configured(&s, &img_secrets("BFL-KEY", "")));
+    }
 
-        // Same again with the provider left empty, which resolves to OVHcloud.
+    #[test]
+    fn ionos_is_the_default_and_needs_its_own_key() {
+        // The provider left empty resolves to IONOS, which needs an IONOS
+        // token: an OVHcloud or BFL key alone does not make it ready.
         let s = img_settings("", "");
-        assert!(image_is_configured(&s, &img_secrets("", "OVH-KEY")));
-        assert!(!image_is_configured(&s, &img_secrets("BFL-KEY", "")));
+        let ionos = Secrets {
+            ionos_key: "eyJ.IONOS".into(),
+            ..Default::default()
+        };
+        assert!(image_is_configured(&s, &ionos));
+        assert!(!image_is_configured(&s, &img_secrets("BFL-KEY", "OVH-KEY")));
+        assert!(image_is_configured(&img_settings("ionos", ""), &ionos));
+        assert!(!image_is_configured(&img_settings("ovh", ""), &ionos));
+    }
+
+    #[test]
+    fn regolo_needs_its_own_key() {
+        let regolo = Secrets {
+            regolo_key: "sk-REGOLO".into(),
+            ..Default::default()
+        };
+        assert!(image_is_configured(&img_settings("regolo", ""), &regolo));
+        assert!(!image_is_configured(
+            &img_settings("regolo", ""),
+            &img_secrets("BFL-KEY", "OVH-KEY")
+        ));
+        // A Regolo key alone does not make the default (IONOS) ready.
+        assert!(!image_is_configured(&img_settings("", ""), &regolo));
+        assert!(!image_is_configured(
+            &img_settings("regolo", ""),
+            &Secrets {
+                regolo_key: "   ".into(),
+                ..Default::default()
+            }
+        ));
+    }
+
+    #[test]
+    fn the_regolo_request_and_reply() {
+        let body = regolo_body("a lighthouse");
+        assert_eq!(body["model"], "Qwen-Image");
+        assert_eq!(body["prompt"], "a lighthouse");
+        assert_eq!(body["n"], 1);
+        assert_eq!(body["size"], "1024x1024");
+        assert_eq!(body["response_format"], "b64_json");
+        assert_eq!(
+            REGOLO_IMAGE_URL,
+            "https://api.regolo.ai/v1/images/generations"
+        );
+
+        let png = [0x89u8, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let reply = serde_json::json!({ "created": 1, "data": [{ "b64_json": BASE64_STANDARD.encode(png) }] });
+        let url = b64_json_image(reply.to_string().as_bytes(), "Regolo").unwrap();
+        assert!(url.starts_with("data:image/png;base64,"));
+        let err = b64_json_image(br#"{"data":[]}"#, "Regolo").unwrap_err();
+        assert_eq!(err, "Regolo's reply held no image.");
+        assert!(b64_json_image(br#"{"data":[{"b64_json":"aGVsbG8="}]}"#, "Regolo").is_err());
+        assert!(b64_json_image(b"not json", "Regolo").is_err());
+
+        // Regolo's 401, as it answered with no key, yields its message.
+        let e = r#"{"error":{"message":"Authentication Error, No api key passed in.","type":"auth_error","param":"None","code":"401"}}"#;
+        assert_eq!(
+            openai_error_message(e),
+            "Authentication Error, No api key passed in."
+        );
+        assert_eq!(openai_error_message("Bad gateway"), "Bad gateway");
+    }
+
+    #[test]
+    fn the_ionos_request_and_reply() {
+        let body = ionos_body("a fox");
+        assert_eq!(body["model"], "black-forest-labs/FLUX.2-klein-4B");
+        assert_eq!(body["prompt"], "a fox");
+        assert_eq!(body["n"], 1);
+        assert_eq!(body["size"], "1024x1024");
+        assert_eq!(body["response_format"], "b64_json");
+        assert!(IONOS_IMAGE_URL.starts_with("https://openai.inference.de-txl.ionos.com/"));
+
+        // A real PNG signature comes back as a PNG data URL.
+        let png = [0x89u8, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let reply = serde_json::json!({ "created": 1, "data": [{ "b64_json": BASE64_STANDARD.encode(png) }] });
+        let url = ionos_image(reply.to_string().as_bytes()).unwrap();
+        assert!(url.starts_with("data:image/png;base64,"));
+        // Anything else is refused, not shown.
+        assert!(ionos_image(br#"{"data":[]}"#).is_err());
+        assert!(ionos_image(br#"{"data":[{"b64_json":"aGVsbG8="}]}"#).is_err());
+        assert!(ionos_image(b"not json").is_err());
+
+        // IONOS's error shape yields its message; anything else passes through.
+        let err = r#"{"httpStatus":401,"messages":[{"errorCode":"paas-token-1","message":"The token was not accepted"}]}"#;
+        assert_eq!(ionos_error_message(err), "The token was not accepted");
+        assert_eq!(ionos_error_message("Bad gateway"), "Bad gateway");
     }
 
     #[test]
@@ -14421,6 +14970,226 @@ mod tests {
         );
     }
 
+    // ---- The personal context, shared with the phone ----
+    //
+    // `tests/prompt-vectors.json` holds what `personal_context` and
+    // `project_refusal` produce for each case below. The Mac's text is the
+    // definition here — the phone ports it — so the expected output is this
+    // code's, not written by hand; what the file pins is that the two agree,
+    // and that a change on this side is made on purpose.
+    //
+    // A string in a case is either literal or `{"repeat": s, "times": n}`, so
+    // the cases at the limits stay small in the file. Long outputs are kept as
+    // their length in characters (Unicode scalars, as `chars()` counts) and a
+    // SHA-256 of the UTF-8 text.
+
+    const PROMPT_VECTORS: &str =
+        concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/prompt-vectors.json");
+
+    fn rep(s: &str, times: usize) -> serde_json::Value {
+        serde_json::json!({ "repeat": s, "times": times })
+    }
+
+    fn expand(v: &serde_json::Value) -> String {
+        match v {
+            serde_json::Value::String(s) => s.clone(),
+            serde_json::Value::Object(o) => o["repeat"]
+                .as_str()
+                .unwrap()
+                .repeat(o["times"].as_u64().unwrap() as usize),
+            other => panic!("not a text: {other}"),
+        }
+    }
+
+    fn prompt_case_inputs() -> Vec<serde_json::Value> {
+        use serde_json::json;
+        let files = |n: usize, name: &str, content: serde_json::Value| -> Vec<serde_json::Value> {
+            (0..n)
+                .map(|i| json!({ "name": format!("{name}{i}"), "content": content }))
+                .collect()
+        };
+        let long_name = "日本語".repeat(70); // 210 characters, 630 bytes
+        let mut twenty_and_blank = files(20, "f", json!("x"));
+        twenty_and_blank.push(json!({ "name": "blank", "content": "  " }));
+        let legacy_files: Vec<serde_json::Value> = (0..150)
+            .map(|i| json!({ "name": rep(["日", "本", "語"][i % 3], 200), "content": rep("æøå日本語e\u{0301}", 250) }))
+            .collect();
+        vec![
+            json!({ "why": "nothing set: no system message at all" }),
+            json!({ "why": "About you only", "about_you": "I live in Copenhagen and work as a publisher." }),
+            json!({ "why": "instructions only", "custom_instructions": "Answer in British English." }),
+            json!({ "why": "both, trimmed on the way in", "about_you": "  Lives in Aarhus \n", "custom_instructions": "\tBe brief.\n\n" }),
+            json!({ "why": "Unicode whitespace only counts as empty; a zero-width space does not", "about_you": "\u{00A0}\u{3000}\u{1680}\u{2028}\u{0085}\n", "custom_instructions": "\u{200B}" }),
+            json!({ "why": "graphemes and scalars differ", "about_you": "Bor i Århus 👨‍👩‍👧 cafe\u{0301}" }),
+            json!({ "why": "memories: blank skipped, each trimmed", "memories": ["Prefers metric units", "   ", " Has a dog called Bonnie "] }),
+            json!({ "why": "everything, in order", "about_you": "Publisher.", "custom_instructions": "Be direct.", "memories": ["Uses a Mac and an iPhone"],
+                "project": { "name": "Q4 \"plan\"", "instructions": "  Focus on the budget.  ", "files": [
+                    { "name": "budget.md", "content": "Line 1\nLine 2" },
+                    { "name": "blank.txt", "content": " \n\t" },
+                    { "name": "notes — æøå.txt", "content": "  indented, kept as is  " } ] } }),
+            json!({ "why": "a project with files and no instructions", "project": { "name": "Refs", "files": [{ "name": "a.txt", "content": "alpha" }] } }),
+            json!({ "why": "a project with instructions and no files", "project": { "name": "Tone", "instructions": "Formal." } }),
+            json!({ "why": "an empty project adds nothing", "project": { "name": "Empty", "files": [{ "name": "blank", "content": "" }] } }),
+            json!({ "why": "21 files are refused, but a stored one is still sent", "project": { "name": "Many", "files": files(21, "f", json!("x")) } }),
+            json!({ "why": "20 files and a blank one are accepted", "project": { "name": "Twenty", "files": twenty_and_blank } }),
+            json!({ "why": "exactly at the limits is accepted", "project": { "name": "Full", "instructions": rep("i", 20_000), "files": [
+                { "name": "a", "content": rep("a", 150_000) }, { "name": "b", "content": rep("ø", 150_000) } ] } }),
+            json!({ "why": "instructions one over the limit", "project": { "name": "Wordy", "instructions": rep("i", 20_001) } }),
+            json!({ "why": "content one over the limit; files after the overflow are left out", "project": { "name": "Big", "files": [
+                { "name": "a", "content": rep("a", 200_000) }, { "name": "b", "content": rep("b", 100_001) }, { "name": "c", "content": "c" } ] } }),
+            json!({ "why": "a name of 201 characters", "project": { "name": rep("n", 201) } }),
+            json!({ "why": "a file name of 210 characters, shown cut at 40 characters", "project": { "name": "Names", "files": [{ "name": long_name, "content": "x" }] } }),
+            json!({ "why": "a legacy project past the whole-context bound is cut, counting scalars", "about_you": "Me.",
+                "project": { "name": "Legacy", "instructions": rep("e\u{0301}", 10_000), "files": legacy_files } }),
+        ]
+    }
+
+    fn prompt_outputs(case: &serde_json::Value) -> serde_json::Value {
+        use serde_json::json;
+        use sha2::{Digest, Sha256};
+        let text = |k: &str| case.get(k).map(expand).unwrap_or_default();
+        let settings = AppSettings {
+            about_you: text("about_you").trim().to_string(),
+            custom_instructions: text("custom_instructions").trim().to_string(),
+            ..Default::default()
+        };
+        let memories: Vec<MemoryItem> = case
+            .get("memories")
+            .and_then(|m| m.as_array())
+            .map(|m| {
+                m.iter()
+                    .enumerate()
+                    .map(|(i, t)| MemoryItem {
+                        id: format!("mem-{i}"),
+                        text: expand(t),
+                        created_at: String::new(),
+                    })
+                    .collect()
+            })
+            .unwrap_or_default();
+        let project = case.get("project").map(|p| Project {
+            id: "p".into(),
+            name: expand(&p["name"]),
+            instructions: p.get("instructions").map(expand).unwrap_or_default(),
+            files: p
+                .get("files")
+                .and_then(|f| f.as_array())
+                .map(|f| {
+                    f.iter()
+                        .map(|f| ProjectFile {
+                            name: expand(&f["name"]),
+                            content: expand(&f["content"]),
+                        })
+                        .collect()
+                })
+                .unwrap_or_default(),
+            created_at: String::new(),
+            updated_at: String::new(),
+        });
+        let system = personal_context(&settings, &memories, project.as_ref()).map(|s| {
+            let digest = Sha256::digest(s.as_bytes());
+            let hex: String = digest.iter().map(|b| format!("{b:02x}")).collect();
+            let chars = s.chars().count();
+            json!({ "chars": chars, "sha256": hex, "text": if chars <= 4_000 { Some(s) } else { None } })
+        });
+        let mut out = json!({ "system": system });
+        if let Some(p) = &project {
+            out["project_refusal"] = json!(project_refusal(p));
+        }
+        out
+    }
+
+    fn prompt_vectors() -> serde_json::Value {
+        serde_json::json!({
+            "about": "The personal context in front of a chat, shared by src-tauri/src/lib.rs (personal_context, project_refusal) and the phone's PersonalPrompt.swift. The expected output is the Mac's. Regenerate with: cargo test --manifest-path src-tauri/Cargo.toml write_prompt_vectors -- --ignored",
+            "limits": {
+                "max_project_files": MAX_PROJECT_FILES,
+                "max_project_chars": MAX_PROJECT_CHARS,
+                "max_project_instruction_chars": MAX_PROJECT_INSTRUCTION_CHARS,
+                "max_project_context_chars": MAX_PROJECT_CONTEXT_CHARS,
+                "max_project_file_bytes": MAX_PROJECT_FILE_BYTES,
+            },
+            "cases": prompt_case_inputs().into_iter().map(|mut c| {
+                let out = prompt_outputs(&c);
+                for (k, v) in out.as_object().unwrap() {
+                    c[k] = v.clone();
+                }
+                c
+            }).collect::<Vec<_>>(),
+        })
+    }
+
+    #[test]
+    #[ignore = "writes tests/prompt-vectors.json; run on purpose when the prompt changes"]
+    fn write_prompt_vectors() {
+        std::fs::write(
+            PROMPT_VECTORS,
+            serde_json::to_string_pretty(&prompt_vectors()).unwrap() + "\n",
+        )
+        .unwrap();
+    }
+
+    #[test]
+    fn the_prompt_vectors_match_the_mac() {
+        let file: serde_json::Value = serde_json::from_str(
+            &std::fs::read_to_string(PROMPT_VECTORS).expect("tests/prompt-vectors.json is missing"),
+        )
+        .unwrap();
+        assert_eq!(
+            file,
+            prompt_vectors(),
+            "the prompt changed, or the cases did; regenerate on purpose and update the phone"
+        );
+    }
+
+    #[test]
+    fn the_prompt_cases_reach_every_branch() {
+        // Cases that stopped exercising what they are named for would still
+        // match the file. These pin that the limits are actually crossed.
+        let v = prompt_vectors();
+        let cases = v["cases"].as_array().unwrap();
+        let by = |why: &str| cases.iter().find(|c| c["why"] == why).unwrap().clone();
+        assert!(by("nothing set: no system message at all")["system"].is_null());
+        assert!(
+            by("Unicode whitespace only counts as empty; a zero-width space does not")["system"]
+                ["text"]
+                .as_str()
+                .unwrap()
+                .starts_with("The user has provided")
+        );
+        assert!(
+            by("21 files are refused, but a stored one is still sent")["project_refusal"]
+                .as_str()
+                .unwrap()
+                .contains("21")
+        );
+        assert!(by("exactly at the limits is accepted")["project_refusal"].is_null());
+        assert!(by("instructions one over the limit")["project_refusal"].is_string());
+        let big = by("content one over the limit; files after the overflow are left out");
+        assert!(big["project_refusal"].as_str().unwrap().contains("300002"));
+        assert!(
+            big["system"]["text"].is_null(),
+            "long output is kept as a hash"
+        );
+        assert!(
+            by("a file name of 210 characters, shown cut at 40 characters")["project_refusal"]
+                .as_str()
+                .unwrap()
+                .ends_with('…')
+        );
+        let legacy = by("a legacy project past the whole-context bound is cut, counting scalars");
+        // "Me." part, separator, then the project part cut to the bound.
+        let about = build_system_prompt(&AppSettings {
+            about_you: "Me.".into(),
+            ..Default::default()
+        })
+        .unwrap();
+        assert_eq!(
+            legacy["system"]["chars"].as_u64().unwrap() as usize,
+            about.chars().count() + 2 + MAX_PROJECT_CONTEXT_CHARS
+        );
+    }
+
     fn state_json(status: &str, version: u32, legacy: bool) -> String {
         format!(
             r#"{{"install_status":"{status}","layout_version":{version},"legacy_seen":{legacy}}}"#
@@ -15009,15 +15778,23 @@ mod tests {
             BZIP2,
         );
 
-        // First: the fixture really does reproduce the disappearance. Without
-        // this the assertion below could pass against a merely malformed file.
+        // First, the premise, so the assertion below cannot pass against a
+        // merely malformed file: this build cannot read the part. Under zip 2
+        // that showed as `by_index` failing, which is how the part vanished
+        // from the name scan. Since zip 9, `by_index` opens it and the read
+        // fails instead. The refusal must hold either way, because the
+        // preflight reads each part's method, not its contents.
         let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes[..])).unwrap();
-        let seen: Vec<String> = (0..archive.len())
-            .filter_map(|i| archive.by_index(i).ok().map(|f| f.name().to_string()))
-            .collect();
+        let unreadable = match archive.by_name("word/vbaProject.bin") {
+            Err(_) => true,
+            Ok(mut part) => {
+                let mut sink = Vec::new();
+                std::io::Read::read_to_end(&mut part, &mut sink).is_err()
+            }
+        };
         assert!(
-            !seen.iter().any(|n| n.contains("vbaProject")),
-            "the fixture does not hide the part, so this proves nothing"
+            unreadable,
+            "the fixture's part can be read by this build, so this proves nothing"
         );
 
         // And the extractor refuses the package rather than returning the body.
@@ -18720,6 +19497,13 @@ fn asks_for_an_older_model(litellm_config: &str) -> bool {
     !litellm_config.contains(&format!("openai/{}", glm::DEFAULT_MODEL))
 }
 
+/// Settings → Sync's state, and whether the section shows at all
+/// (`sync::Status`). Hidden until the sync engine is in this build.
+#[tauri::command]
+fn sync_status(app: tauri::AppHandle) -> sync::Status {
+    sync::app::status(&app)
+}
+
 /// Read-only readiness snapshot for the Settings panel.
 #[tauri::command]
 async fn claude_glm_status() -> Result<ClaudeGlmStatus, String> {
@@ -19091,6 +19875,8 @@ pub fn run() {
             // before the window, and the frontend's first has_api_key call
             // can't race an unfinished migration into showing "no key".
             migrate_secrets_storage(&app.handle().clone());
+            // Background sync rounds; nothing runs unless sync is on.
+            sync::app::start(app.handle().clone());
             #[cfg(target_os = "macos")]
             match app.get_webview_window("main") {
                 Some(window) => artifact_net::install(&window),
@@ -19102,6 +19888,8 @@ pub fn run() {
             cancel_request,
             stage_artifact,
             save_api_key,
+            make_models_only_key,
+            make_pictures_only_token,
             has_api_key,
             get_key_hint,
             get_terminal_key_status,
@@ -19127,6 +19915,13 @@ pub fn run() {
             clear_workspace_dir,
             reveal_workspace_dir,
             claude_glm_status,
+            sync_status,
+            sync::app::sync_turn_on,
+            sync::app::sync_show_code,
+            sync::app::sync_hide_code,
+            sync::app::sync_remove_device,
+            sync::app::sync_stop,
+            sync::app::sync_viewing,
             install_claude_glm,
             list_memories,
             add_memories,
@@ -19168,4 +19963,398 @@ pub fn run() {
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+/// `tests/tool-vectors.json`: the research tools' answers, which the iPhone
+/// and iPad port (`ios/SovatelaTests/ToolVectorTests.swift`) must give too.
+/// Every case is checked here against these functions, so the file states the
+/// Mac's behaviour, not a hope about it.
+#[cfg(test)]
+mod tool_vectors {
+    use super::*;
+    use serde_json::{json, Value};
+
+    fn vectors() -> Value {
+        let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/tool-vectors.json");
+        serde_json::from_str(&std::fs::read_to_string(path).expect("tool-vectors.json"))
+            .expect("tool-vectors.json is JSON")
+    }
+
+    fn cases(name: &str) -> Vec<Value> {
+        vectors()[name].as_array().expect(name).clone()
+    }
+
+    #[test]
+    fn the_calculator_gives_these_answers() {
+        for c in cases("calc") {
+            let expr = c["expr"].as_str().unwrap();
+            let got = calc_eval(expr);
+            if c["error"] == true {
+                assert!(got.is_err(), "{expr:?} should be refused, gave {got:?}");
+            } else {
+                assert_eq!(got.as_deref(), Ok(c["value"].as_str().unwrap()), "{expr:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn these_addresses_are_private_or_public() {
+        for c in cases("private_ip") {
+            let ip: std::net::IpAddr = c["ip"].as_str().unwrap().parse().unwrap();
+            assert_eq!(is_private_ip(ip), c["private"] == true, "{ip}");
+        }
+        for c in cases("private_host") {
+            let host = c["host"].as_str().unwrap();
+            assert_eq!(is_private_host(host), c["private"] == true, "{host:?}");
+        }
+    }
+
+    #[test]
+    fn a_token_goes_only_where_it_belongs() {
+        for c in cases("token_belongs") {
+            let (stored, url) = (c["stored"].as_str().unwrap(), c["url"].as_str().unwrap());
+            assert_eq!(
+                token_belongs_to(stored, url),
+                c["ok"] == true,
+                "{stored} → {url}"
+            );
+        }
+        for c in cases("transport") {
+            let url = c["url"].as_str().unwrap();
+            assert_eq!(
+                endpoint_transport_ok(url).is_ok(),
+                c["ok"] == true,
+                "{url:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn reasoning_and_leaked_calls_read_the_same() {
+        for c in cases("strip_reasoning") {
+            assert_eq!(
+                strip_reasoning(c["in"].as_str().unwrap()),
+                c["out"].as_str().unwrap()
+            );
+        }
+        for c in cases("leaked") {
+            let content = c["content"].as_str().unwrap();
+            let got = parse_leaked_tool_call(content);
+            match c["name"].as_str() {
+                None => assert!(got.is_none(), "{content:?} gave {got:?}"),
+                Some(name) => {
+                    let (n, args) = got.unwrap_or_else(|| panic!("{content:?} found no call"));
+                    assert_eq!(n, name, "{content:?}");
+                    assert_eq!(args, c["args"], "{content:?}");
+                }
+            }
+        }
+        for c in cases("clamp_query") {
+            assert_eq!(
+                clamp_query(
+                    c["original"].as_str().unwrap(),
+                    c["rewritten"].as_str().unwrap()
+                ),
+                c["out"].as_str().unwrap()
+            );
+        }
+    }
+
+    /// The Mac's answer for one "history" case, by section.
+    fn history_answer(section: &str, c: &Value) -> Value {
+        match section {
+            "clean_title" => json!(clean_title(c["in"].as_str().unwrap())),
+            "fact_array" => json!(parse_fact_array(c["in"].as_str().unwrap())),
+            "snippet" => {
+                let (text, needle) = (c["text"].as_str().unwrap(), c["needle"].as_str().unwrap());
+                match find_case_insensitive(text, needle) {
+                    Some(at) => {
+                        let (b, m, a) = snippet_around(text, at, needle.len());
+                        json!([b, m, a])
+                    }
+                    None => Value::Null,
+                }
+            }
+            "searchable" => json!(searchable_text(&c["conversation"]["messages"])),
+            "markdown" => {
+                let conv: Conversation = serde_json::from_value(c["conversation"].clone()).unwrap();
+                json!(conversation_to_markdown(&conv))
+            }
+            "import" => match validate_imported_conversation(&c["file"]) {
+                Ok(()) => json!({ "ok": true }),
+                Err(e) => json!({ "error": e }),
+            },
+            "tokens" => json!(estimate_text_tokens(c["in"].as_str().unwrap())),
+            "download_name" => json!(sanitize_download_name(
+                c["title"].as_str().unwrap(),
+                c["ext"].as_str().unwrap()
+            )),
+            other => panic!("no answer for {other}"),
+        }
+    }
+
+    const PATH: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../tests/tool-vectors.json");
+
+    #[test]
+    #[ignore = "writes the history answers; run after changing their inputs"]
+    fn write_history_vectors() {
+        let mut v = vectors();
+        let history = v["history"].as_object_mut().unwrap();
+        for (section, cases) in history.iter_mut() {
+            for c in cases.as_array_mut().unwrap() {
+                let answer = history_answer(section, c);
+                c.as_object_mut().unwrap().insert("out".into(), answer);
+            }
+        }
+        let mut out = serde_json::to_string_pretty(&v).unwrap();
+        out.push('\n');
+        std::fs::write(PATH, out).unwrap();
+    }
+
+    #[test]
+    fn history_tools_give_these_answers() {
+        let v = vectors();
+        let history = v["history"].as_object().unwrap();
+        assert!(history.len() >= 8);
+        for (section, cases) in history {
+            for c in cases.as_array().unwrap() {
+                assert_eq!(history_answer(section, c), c["out"], "{section}: {c}");
+            }
+        }
+    }
+
+    #[test]
+    fn image_rules_give_these_answers() {
+        let image = &vectors()["image"];
+        let list = |k: &str| image[k].as_array().expect(k).clone();
+        for c in list("bfl_polling") {
+            let url = c["url"].as_str().unwrap();
+            assert_eq!(bfl_polling_allowed(url), c["ok"] == true, "{url}");
+        }
+        for c in list("sniff") {
+            let hex = c["hex"].as_str().unwrap();
+            let bytes: Vec<u8> = (0..hex.len())
+                .step_by(2)
+                .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
+                .collect();
+            assert_eq!(sniff_image_mime(&bytes), c["mime"].as_str(), "{hex}");
+        }
+        for c in list("reference_limit") {
+            let model = c["model"].as_str().unwrap();
+            assert_eq!(
+                bfl_reference_limit(model) as u64,
+                c["limit"].as_u64().unwrap(),
+                "{model}"
+            );
+        }
+        for c in list("bfl_body") {
+            let refs: Vec<String> = c["references"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|r| r.as_str().unwrap().to_string())
+                .collect();
+            let model = c["model"].as_str().unwrap();
+            assert_eq!(
+                bfl_body(model, c["prompt"].as_str().unwrap(), &refs),
+                c["body"],
+                "{model}"
+            );
+        }
+        for c in list("asset_name") {
+            let (chat, data) = (c["chat"].as_str().unwrap(), c["data"].as_str().unwrap());
+            let name = format!("{chat}-{:016x}", fnv1a64(data.as_bytes()));
+            assert_eq!(name, c["name"].as_str().unwrap());
+            assert!(is_own_asset_name(&name, chat));
+        }
+        for c in list("own_asset") {
+            let name = c["name"].as_str().unwrap();
+            assert_eq!(
+                is_own_asset_name(name, c["chat"].as_str().unwrap()),
+                c["ok"] == true,
+                "{name}"
+            );
+        }
+        for c in list("provider") {
+            let s = AppSettings {
+                image_provider: c["provider"].as_str().unwrap().into(),
+                image_url: c["url"].as_str().unwrap().into(),
+                ..AppSettings::default()
+            };
+            assert_eq!(resolve_image_provider(&s), c["resolved"].as_str().unwrap());
+        }
+    }
+}
+
+/// `tests/attachment-vectors.json`: documents and what `document_text` makes
+/// of them, which the iPhone and iPad port (`ios/Sovatela/Core/DocumentText.swift`)
+/// must match. The expected answers are this function's own, written by the
+/// ignored test below whenever the fixtures change.
+#[cfg(test)]
+mod attachment_vectors {
+    use super::*;
+    use serde_json::Value;
+
+    const PATH: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/attachment-vectors.json"
+    );
+
+    fn load() -> Value {
+        serde_json::from_str(&std::fs::read_to_string(PATH).expect("attachment-vectors.json"))
+            .expect("attachment-vectors.json is JSON")
+    }
+
+    fn answer(doc: &Value) -> Result<String, String> {
+        let bytes = BASE64_STANDARD
+            .decode(doc["base64"].as_str().unwrap())
+            .unwrap();
+        document_text(doc["name"].as_str().unwrap(), &bytes)
+    }
+
+    #[test]
+    #[ignore = "writes the expected answers; run after changing the fixtures"]
+    fn write_attachment_vectors() {
+        let mut v = load();
+        for doc in v["documents"].as_array_mut().unwrap() {
+            let obj = doc.as_object_mut().unwrap();
+            obj.remove("text");
+            obj.remove("error");
+            match answer(&Value::Object(obj.clone())) {
+                Ok(text) => obj.insert("text".into(), Value::String(text)),
+                Err(e) => obj.insert("error".into(), Value::String(e)),
+            };
+        }
+        let mut out = serde_json::to_string_pretty(&v).unwrap();
+        out.push('\n');
+        std::fs::write(PATH, out).unwrap();
+    }
+
+    #[test]
+    fn documents_read_as_the_vectors_say() {
+        let v = load();
+        let docs = v["documents"].as_array().unwrap();
+        assert!(docs.len() >= 10);
+        for doc in docs {
+            let name = doc["name"].as_str().unwrap();
+            match (answer(doc), doc["text"].as_str(), doc["error"].as_str()) {
+                (Ok(got), Some(want), None) => assert_eq!(got, want, "{name}"),
+                (Err(got), None, Some(want)) => assert_eq!(got, want, "{name}"),
+                (got, text, error) => panic!("{name}: got {got:?}, file says {text:?} / {error:?}"),
+            }
+        }
+    }
+}
+
+/// `tests/artifact-vectors.json` ("harden"): what `artifact_net::harden`
+/// makes of an artifact, which the iPhone and iPad port must match. The
+/// "parse" half is the interface's and is written by its own test.
+#[cfg(test)]
+mod artifact_vectors {
+    use serde_json::Value;
+
+    const PATH: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/artifact-vectors.json"
+    );
+
+    fn load() -> Value {
+        serde_json::from_str(&std::fs::read_to_string(PATH).expect("artifact-vectors.json"))
+            .expect("artifact-vectors.json is JSON")
+    }
+
+    #[test]
+    #[ignore = "writes the harden answers; run after changing their inputs"]
+    fn write_harden_vectors() {
+        let mut v = load();
+        for c in v["harden"].as_array_mut().unwrap() {
+            let out = crate::artifact_net::harden(c["in"].as_str().unwrap());
+            c.as_object_mut()
+                .unwrap()
+                .insert("out".into(), Value::String(out));
+        }
+        let mut out = serde_json::to_string_pretty(&v).unwrap();
+        out.push('\n');
+        std::fs::write(PATH, out).unwrap();
+    }
+
+    #[test]
+    fn harden_gives_the_answers_in_the_file() {
+        let v = load();
+        let cases = v["harden"].as_array().unwrap();
+        assert!(cases.len() >= 6);
+        for c in cases {
+            assert_eq!(
+                crate::artifact_net::harden(c["in"].as_str().unwrap()),
+                c["out"].as_str().unwrap(),
+                "{}",
+                c["in"]
+            );
+        }
+    }
+}
+
+/// `tests/document-vectors.json`: what the document writer puts in a package
+/// for each source — every part, in order — which the iPhone and iPad port
+/// must reproduce. The answers are the writer's own, written by the ignored
+/// test below whenever the inputs change.
+#[cfg(test)]
+mod document_vectors {
+    use serde_json::{json, Value};
+    use std::io::Read as _;
+
+    const PATH: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../tests/document-vectors.json"
+    );
+
+    fn load() -> Value {
+        serde_json::from_str(&std::fs::read_to_string(PATH).expect("document-vectors.json"))
+            .expect("document-vectors.json is JSON")
+    }
+
+    /// Every part of the package the writer makes, as `[name, text]` pairs.
+    fn parts(kind: &str, source: &str) -> Value {
+        let bytes = match kind {
+            "docx" => crate::ooxml::docx::from_markdown(source),
+            "xlsx" => crate::ooxml::xlsx::from_table(source),
+            "pptx" => crate::ooxml::pptx::from_markdown(source),
+            other => panic!("no writer for {other}"),
+        }
+        .expect("the writer refused");
+        let mut zip = zip::ZipArchive::new(std::io::Cursor::new(bytes)).unwrap();
+        let mut out = Vec::new();
+        for i in 0..zip.len() {
+            let mut f = zip.by_index(i).unwrap();
+            let name = f.name().unwrap().to_string();
+            let mut text = String::new();
+            f.read_to_string(&mut text).unwrap();
+            out.push(json!([name, text]));
+        }
+        Value::Array(out)
+    }
+
+    #[test]
+    #[ignore = "writes the document answers; run after changing their inputs"]
+    fn write_document_vectors() {
+        let mut v = load();
+        for c in v["cases"].as_array_mut().unwrap() {
+            let p = parts(c["kind"].as_str().unwrap(), c["source"].as_str().unwrap());
+            c.as_object_mut().unwrap().insert("parts".into(), p);
+        }
+        let mut out = serde_json::to_string_pretty(&v).unwrap();
+        out.push('\n');
+        std::fs::write(PATH, out).unwrap();
+    }
+
+    #[test]
+    fn the_writer_gives_the_parts_in_the_file() {
+        let v = load();
+        let cases = v["cases"].as_array().unwrap();
+        assert!(cases.len() >= 15);
+        for c in cases {
+            let (kind, source) = (c["kind"].as_str().unwrap(), c["source"].as_str().unwrap());
+            assert_eq!(parts(kind, source), c["parts"], "{kind}: {source}");
+        }
+    }
 }

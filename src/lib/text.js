@@ -133,6 +133,27 @@ function splitInfo(raw) {
 // A block that is not code stays in the text, where the markdown renderer makes
 // it an ordinary code block: visible, selectable, and not offered as something
 // to run.
+// The closing lines the app adds to a reply that ended early: an error or a
+// warning, the length-limit note from the search loop, a stop. When a reply
+// ends inside an artifact, the line lands inside the open fence.
+const ENDINGS = ["\n\n⚠️ ", "\n\n_(Answer cut off", "\n\n⏹ "];
+
+// A pending artifact whose reply is over will never be finished: the source
+// without the app's closing line, and that line as the reason. Shown as text,
+// never run. The iPhone and iPad app does the same (ArtifactCard.unfinished).
+export function unfinishedArtifact(code) {
+  let at = -1;
+  for (const e of ENDINGS) at = Math.max(at, code.lastIndexOf(e));
+  if (at < 0) return { code, why: "The reply ended before this was finished." };
+  const why = code
+    .slice(at)
+    .trim()
+    .replace(/^⚠️\s*/u, "")
+    .replace(/^⏹\s*/u, "")
+    .replace(/^_\(([\s\S]*)\)_$/, "$1");
+  return { code: code.slice(0, at), why };
+}
+
 export function parseParts(text) {
   text = cleanText(text);
   const parts = [];

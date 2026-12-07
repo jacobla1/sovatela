@@ -927,19 +927,22 @@ describe("the published tree says where it came from", () => {
   });
 });
 
-// The project's only ignored advisories (owner's decision, 2026-10-17): three
-// in `zip`'s extract functions, which unpack an archive onto disk. They are
-// ignored because the app never calls them, so that has to stay true, and the
-// list must not grow without a decision of its own.
-describe("the ignored zip advisories", () => {
+// From 2026-10-17 to 2026-11-16 the audit ignored three advisories in `zip`'s
+// extract functions, which unpack an archive onto disk, because the app never
+// calls them and zip 9 was too new to adopt. zip 9.2.2 fixed them, and the
+// list is empty. It must not grow again without a decision of its own, and the
+// app must still never extract to disk: every zip advisory of October 2026,
+// RUSTSEC-2026-0429 included, was in those functions.
+describe("advisories and zip extraction", () => {
   const audit = read(".github/workflows/audit.yml");
 
-  it("are exactly these three, and nothing else is ignored", () => {
-    const ignored = [...audit.matchAll(/--ignore (RUSTSEC-\d{4}-\d{4})/g)].map((m) => m[1]);
-    expect(ignored.sort()).toEqual(["RUSTSEC-2026-0367", "RUSTSEC-2026-0368", "RUSTSEC-2026-0369"]);
+  it("nothing is ignored by the Rust audit", () => {
+    const ignored = [...audit.matchAll(/--ignore\s+(\S+)/g)].map((m) => m[1]);
+    expect(ignored).toEqual([]);
+    expect(audit).toMatch(/run: cargo audit --file src-tauri\/Cargo\.lock\n/);
   });
 
-  it("stay inapplicable: the app never extracts an archive to disk", () => {
+  it("the app never extracts an archive to disk", () => {
     const root = join(repo, "src-tauri/src");
     const sources = [];
     const walk = (dir) => {
@@ -957,7 +960,7 @@ describe("the ignored zip advisories", () => {
         .filter((l) => !l.trim().startsWith("//"))
         .join("\n");
       for (const call of [/\.extract\(/, /extract_unwrapped_root_dir/, /ZipStreamReader/]) {
-        expect(code, `${file} calls a zip extract function: the ignored advisories apply`).not.toMatch(call);
+        expect(code, `${file} calls a zip extract function, where every zip advisory of October 2026 was`).not.toMatch(call);
       }
     }
   });

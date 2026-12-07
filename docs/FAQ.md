@@ -70,11 +70,11 @@ privacy](https://www.scaleway.com/en/docs/generative-apis/reference-content/data
 ## The model
 
 **Which model am I talking to?**
-GLM for text. Any image in the conversation routes to a Mistral vision model
+GLM-5.3 for text. Any image in the conversation routes to a Mistral vision model
 instead, because GLM is text-only. The header shows what's active.
 
 **Can I choose a different model?**
-Not in this version. Model selection is fixed — GLM with automatic vision
+Not in this version. Model selection is fixed — GLM-5.3 with automatic vision
 routing — to keep the sovereignty guarantee checkable. A provider/model picker
 is under consideration; see the Roadmap in the README.
 

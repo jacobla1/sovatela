@@ -1594,11 +1594,13 @@ button.mini.primary:disabled {
   color: var(--text);
 }
 
+/* Messages are set a step larger than the controls around them (16px rather
+   than 14px at the default text size): they are what is read at length. */
 .bubble {
   max-width: 100%;
   min-width: 0;
-  line-height: 1.5;
-  font-size: var(--fs-base);
+  line-height: 1.6;
+  font-size: var(--fs-md);
   white-space: pre-wrap;
   word-wrap: break-word;
 }
@@ -1610,7 +1612,7 @@ button.mini.primary:disabled {
   color: var(--text);
   border: 1px solid var(--border);
   border-radius: var(--r-lg);
-  padding: var(--sp-3) var(--sp-4);
+  padding: var(--sp-4) var(--sp-5);
 }
 
 /* User: a card in the prompt tone (distinct from replies), right-aligned — the
@@ -2516,10 +2518,15 @@ button.mini.primary:disabled {
 }
 
 /* Markdown-rendered assistant text. pre-wrap would double the spacing that
-   block elements already provide, so switch back to normal whitespace. */
+   block elements already provide, so switch back to normal whitespace.
+
+   Set for reading at length: generous line height, a clear gap between
+   paragraphs, headings that stand apart from the text before them, room
+   between list items, and tables ruled by row only. Sizes are in em, so
+   they follow the text-size control. */
 .msg-text.md {
   white-space: normal;
-  line-height: 1.55;
+  line-height: 1.7;
 }
 
 .msg-text.md > :first-child {
@@ -2534,35 +2541,57 @@ button.mini.primary:disabled {
 .msg-text.md ul,
 .msg-text.md ol,
 .msg-text.md blockquote,
-.msg-text.md table {
-  margin: 0.55em 0;
+.msg-text.md table,
+.msg-text.md pre {
+  margin: 0.9em 0;
+}
+
+.msg-text.md strong {
+  font-weight: 650;
 }
 
 .msg-text.md h1,
 .msg-text.md h2,
 .msg-text.md h3,
-.msg-text.md h4 {
-  margin: 0.9em 0 0.4em;
+.msg-text.md h4,
+.msg-text.md h5,
+.msg-text.md h6 {
+  margin: 1.5em 0 0.5em;
   line-height: 1.3;
+  font-weight: 650;
 }
 
-.msg-text.md h1 { font-size: 1.25em; }
-.msg-text.md h2 { font-size: 1.15em; }
-.msg-text.md h3 { font-size: 1.05em; }
-.msg-text.md h4 { font-size: 1em; }
+.msg-text.md h1 { font-size: 1.4em; letter-spacing: -0.01em; }
+.msg-text.md h2 { font-size: 1.22em; letter-spacing: -0.01em; }
+.msg-text.md h3 { font-size: 1.08em; }
+.msg-text.md h4,
+.msg-text.md h5,
+.msg-text.md h6 { font-size: 1em; }
 
 .msg-text.md ul,
 .msg-text.md ol {
-  padding-left: 1.4em;
+  padding-left: 1.5em;
 }
 
 .msg-text.md li {
-  margin: 0.2em 0;
+  margin: 0.4em 0;
+  padding-left: 0.15em;
+}
+
+.msg-text.md li::marker {
+  color: var(--muted);
+}
+
+/* A nested list, or a loose list's paragraphs, sit close to their item. */
+.msg-text.md li > ul,
+.msg-text.md li > ol,
+.msg-text.md li > p {
+  margin: 0.35em 0;
 }
 
 .msg-text.md code {
   font-family: var(--font-mono);
-  font-size: 0.9em;
+  font-size: 0.875em;
   background: color-mix(in srgb, var(--text) 8%, transparent);
   border-radius: var(--r-xs);
   padding: 0.1em 0.35em;
@@ -2573,8 +2602,8 @@ button.mini.primary:disabled {
   background: color-mix(in srgb, var(--text) 6%, transparent);
   border: 1px solid var(--border);
   border-radius: var(--r-sm);
-  padding: 0.625rem 0.75rem;
-  margin: 0.55em 0;
+  padding: 0.85em 1em;
+  line-height: 1.55;
 }
 
 .msg-text.md pre code {
@@ -2584,32 +2613,56 @@ button.mini.primary:disabled {
 
 .msg-text.md blockquote {
   border-left: 3px solid var(--border);
-  padding-left: 10px;
+  padding: 0.1em 0 0.1em 1em;
   color: var(--muted);
+}
+
+.msg-text.md blockquote > :first-child,
+.msg-text.md li > :first-child {
+  margin-top: 0;
+}
+
+.msg-text.md blockquote > :last-child,
+.msg-text.md li > :last-child {
+  margin-bottom: 0;
 }
 
 .msg-text.md a {
   color: var(--accent);
 }
 
+/* Ruled by row rather than boxed: a fully gridded table is louder than the
+   figures in it. */
 .msg-text.md table {
   border-collapse: collapse;
   display: block;
   overflow-x: auto;
   max-width: 100%;
+  font-size: 0.94em;
+  line-height: 1.5;
 }
 
 .msg-text.md th,
 .msg-text.md td {
-  border: 1px solid var(--border);
-  padding: 4px 8px;
+  border-bottom: 1px solid var(--border);
+  padding: 0.55em 1.25em 0.55em 0;
   text-align: left;
+  vertical-align: top;
+}
+
+.msg-text.md th {
+  font-weight: 600;
+  border-bottom-color: var(--muted);
+}
+
+.msg-text.md tr:last-child td {
+  border-bottom: none;
 }
 
 .msg-text.md hr {
   border: none;
   border-top: 1px solid var(--border);
-  margin: 0.8em 0;
+  margin: 1.5em 0;
 }
 
 .gen-image {
@@ -2663,6 +2716,19 @@ button.mini.primary:disabled {
   color: var(--muted);
   border-style: dashed;
   opacity: 0.85;
+}
+
+/* A pending artifact whose reply ended: it will never be built. */
+.artifact-chip.unfinished {
+  color: var(--warn);
+  font-weight: 500;
+  white-space: normal;
+}
+
+.artifact-unfinished pre {
+  max-height: 240px;
+  overflow: auto;
+  font-size: var(--fs-sm);
 }
 
 /* Right-hand artifact panel (canvas). */

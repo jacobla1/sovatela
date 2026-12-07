@@ -417,9 +417,9 @@ mod tests {
     #[test]
     fn usd_image_price_folds_through_fx() {
         let t = embedded();
-        // $0.04 × fx(0.92) = €0.0368 per image.
+        // $0.04 × fx(0.926) = €0.03704 per image.
         let cost = t.image_cost("flux-pro-1.1", 1);
-        assert!((cost - 0.0368).abs() < 1e-9, "got {cost}");
+        assert!((cost - 0.03704).abs() < 1e-9, "got {cost}");
     }
 
     #[test]

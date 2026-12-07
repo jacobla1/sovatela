@@ -2,9 +2,10 @@
   // Shared feature guide, shown in the first-run Overview and linked from Settings.
 
   import Icon from "./Icon.svelte";
+  import { MODEL_NAME } from "./model.js";
 
   const features = [
-    ["message", "Chat", "Talk to GLM about anything."],
+    ["message", "Chat", `Talk to ${MODEL_NAME} about anything.`],
     ["paperclip", "Upload files & images", "Attach documents (PDF, Word, ODT, Excel, PowerPoint), text, code, or images and ask about them."],
     ["panel", "Create artifacts", "Ask for a chart, diagram, or small app — it renders in a panel on the right."],
     ["file", "Write documents", "Ask for a Word document, spreadsheet or slide deck — see what it will contain, then save it or have it written into your workspace folder."],
@@ -17,15 +18,15 @@
   ];
 
   const models = [
-    ["Chat", "GLM-5.3 (Z.ai)"],
+    ["Chat", `${MODEL_NAME} (Z.ai)`],
     ["Image understanding", "Mistral Small (Mistral)"],
-    ["Image generation", "SDXL (Stability AI) or FLUX (Black Forest Labs)"],
+    ["Image generation", "FLUX (Black Forest Labs), including FLUX.2 [klein] on IONOS, Qwen-Image (Alibaba) on Regolo, or SDXL (Stability AI)"],
   ];
 </script>
 
 <div class="guide">
   <p class="guide-intro">
-    Chat with <strong>GLM</strong> — Z.ai's Chinese open model — hosted in
+    Chat with <strong>{MODEL_NAME}</strong> — Z.ai's Chinese open model — hosted in
     <strong>France by Scaleway</strong>. This chat core is the sovereign part:
     your messages and image understanding run on Scaleway's EU infrastructure,
     under EU jurisdiction.
@@ -63,10 +64,12 @@
   <ul class="guide-facts">
     <li>
       <strong><Icon name="image" inline /> Image generation</strong> — connect a provider to create images
-      from a prompt. <strong>OVHcloud</strong> (SDXL) is the recommended sovereign
-      option — French and EU-hosted; <strong>Black Forest Labs</strong> (FLUX)
-      gives the best quality but is a German-American company (US entity, and
-      trains on your inputs by default); or point at your own self-hosted endpoint.
+      from a prompt. <strong>Regolo</strong> (Qwen-Image) is the sovereign option open to
+      everyone — an Italian company, run in Europe. <strong>IONOS</strong> (FLUX.2 [klein]) is
+      sovereign too — a German company, run in Germany — but it sells only to businesses: it
+      asks for a company's tax identification number.
+      <strong>Black Forest Labs</strong> (FLUX) gives the best quality, but is a German-American
+      company (US entity, and trains on your inputs by default); or point at your own self-hosted endpoint.
       Until then the image button stays off; everything else works without it.
       <em>(Settings → Image generation)</em>
     </li>

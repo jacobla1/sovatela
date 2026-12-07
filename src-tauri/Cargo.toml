@@ -1,6 +1,6 @@
 [package]
 name = "scale"
-version = "1.10.8"
+version = "1.10.9"
 description = "BYO-key desktop chat client for GLM on Scaleway"
 authors = ["Jacob Bergmann Larsen"]
 license = "MIT"
@@ -65,8 +65,24 @@ regex = "1"
 # dependencies and their advisory surface, and makes an archive using an exotic
 # method a refusal — which is the right answer for a format that does not permit
 # one.
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9.2.2", default-features = false, features = ["deflate-flate2", "deflate-zopfli"] }
 quick-xml = "0.41"
+# Sync with the iPhone (`sync::crypto`): ChaCha20-Poly1305 seals each synced
+# file, HKDF-SHA256 derives the subkeys and HMAC-SHA256 the file names, so the
+# folder iCloud holds shows neither contents nor ids. All RustCrypto, pure
+# Rust. `hkdf`, `hmac` and `sha2` are the versions already in the tree through
+# other crates, so nothing is compiled twice; `chacha20poly1305` is new and
+# uses the `chacha20` already here. The phone uses CryptoKit, and both sides
+# check `tests/sync-vectors.json`.
+chacha20poly1305 = { version = "0.11", default-features = false, features = ["alloc", "zeroize"] }
+hkdf = "0.12"
+hmac = "0.12"
+sha2 = "0.10"
+getrandom = "0.4"
+zeroize = "1"
+# The pairing code drawn as a QR code, as SVG text (`sync::pairing`). No image
+# library: Sovatela draws the SVG from the matrix itself.
+qrcode = { version = "0.14.1", default-features = false }
 # System locale, for the Staan search market
 sys-locale = "0.3"
 # HTML → readable text, for the agent's fetch_page tool
@@ -92,6 +108,9 @@ libc = "0.2"
 # Builds the compressed streams for the PDF decompression-bomb test, so the
 # fixture is generated and readable rather than a binary blob in the repository.
 flate2 = "1"
+# Reads the pairing QR code back, so a test proves the picture scans to the
+# code it was drawn from. Tests only; no image library.
+rqrr = { version = "0.11", default-features = false }
 
 [target.'cfg(not(target_os = "windows"))'.dev-dependencies]
 # Mock OpenAI-compatible server for the send_chat scenario tests.

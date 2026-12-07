@@ -128,6 +128,57 @@ describe("KeyPage (settings mode)", () => {
     );
   });
 
+  it("lists Regolo, then IONOS, and saves the IONOS token", async () => {
+    const { container } = render(KeyPage, { props: { mode: "settings" } });
+    await screen.findByText(/Connected/);
+    const radios = [...container.querySelectorAll('input[type="radio"][name="image-provider"]')];
+    expect(radios.map((r) => r.value)).toEqual(["regolo", "ionos", "bfl", "ovh", "custom"]);
+    invoke.mockClear();
+
+    await fireEvent.click(radios[1]);
+    expect(screen.getByText("Create an IONOS Cloud account")).toBeTruthy();
+    expect(screen.getByText("Unlock the full version")).toBeTruthy();
+    expect(screen.getByText("Generate a token")).toBeTruthy();
+    expect(screen.getByText(/Safer: a token that can only make pictures/)).toBeTruthy();
+
+    const field = screen.getByLabelText("IONOS token");
+    await fireEvent.input(field, { target: { value: "  eyJ.token  " } });
+    // Choosing the radio saved once already, so the button may read "Saved ✓".
+    await fireEvent.click(screen.getByRole("button", { name: /^(Save image settings|Saved ✓)$/ }));
+    expect(invoke).toHaveBeenCalledWith(
+      "set_image_settings",
+      expect.objectContaining({
+        settings: expect.objectContaining({ provider: "ionos", ionos_key: "eyJ.token" }),
+      }),
+    );
+  });
+
+  it("offers Regolo to everyone, with a pictures-only key, and saves its key", async () => {
+    const { container } = render(KeyPage, { props: { mode: "settings" } });
+    await screen.findByText(/Connected/);
+    const regolo = container.querySelector('input[type="radio"][name="image-provider"][value="regolo"]');
+    invoke.mockClear();
+
+    await fireEvent.click(regolo);
+    expect(invoke).toHaveBeenCalledWith(
+      "set_image_settings",
+      expect.objectContaining({ settings: expect.objectContaining({ provider: "regolo" }) }),
+    );
+    expect(screen.getByText("Create a Regolo account")).toBeTruthy();
+    expect(screen.getByText("Make a key for pictures only")).toBeTruthy();
+    expect(screen.getByText(/Open to everyone:/)).toBeTruthy();
+
+    invoke.mockClear();
+    await fireEvent.input(screen.getByLabelText("Regolo key"), { target: { value: "  sk-regolo  " } });
+    await fireEvent.click(screen.getByRole("button", { name: /^(Save image settings|Saved ✓)$/ }));
+    const saves = invoke.mock.calls.filter(([c]) => c === "set_image_settings");
+    expect(saves).toHaveLength(1);
+    expect(saves[0][1].settings).toMatchObject({ provider: "regolo", regolo_key: "sk-regolo" });
+    // The field is cleared once saved, and says a key is stored.
+    expect(screen.getByLabelText("Regolo key").value).toBe("");
+    expect(screen.getByLabelText("Regolo key").placeholder).toMatch(/saved/);
+  });
+
   it("persists the search provider immediately when the radio is switched", async () => {
     const { container } = render(KeyPage, { props: { mode: "settings" } });
     await screen.findByText(/Connected/);

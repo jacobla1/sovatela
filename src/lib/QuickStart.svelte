@@ -9,6 +9,7 @@
   // whole point, and they belong in Settings where each is explained.
   import Icon from "./Icon.svelte";
   import ScalewayKeySteps from "./ScalewayKeySteps.svelte";
+  import { MODEL_NAME } from "./model.js";
 
   // The only external links on this page were the two Scaleway steps, which
   // now live in ScalewayKeySteps and open their own.
@@ -43,7 +44,7 @@
         <div class="ui-mock" aria-hidden="true">
           <div class="ui-mock-bar">
             <span>☰</span>
-            <span>● GLM · Scaleway</span>
+            <span>● {MODEL_NAME} · Scaleway</span>
             <span class="ui-mock-spacer"></span>
             <span class="ui-mock-btn">Quick start</span>
             <span class="ui-mock-btn">Guide</span>
@@ -121,8 +122,10 @@
       <div>
         <h2>Choose an image provider</h2>
         <p>
-          Three options: <strong>OVHcloud</strong>, <strong>Black Forest
-          Labs</strong>, or your own <strong>custom endpoint</strong>. They
+          Five options: <strong>Regolo</strong> (European, open to everyone),
+          <strong>IONOS</strong> (European; businesses only),
+          <strong>Black Forest Labs</strong>, <strong>OVHcloud</strong> (until
+          10 February 2027), or your own <strong>custom endpoint</strong>. They
           differ on sovereignty, quality and what they do with your prompts —
           Settings sets out each.
         </p>

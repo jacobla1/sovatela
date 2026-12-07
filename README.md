@@ -14,7 +14,7 @@
 > before any release was published from it. The release's
 > [QA record](docs/release/QA-1.10.0.md) says why.
 
-A small, friendly **desktop chat client** for **Z.ai's GLM**, served from
+A small, friendly **desktop chat client** for **Z.ai's GLM-5.3**, served from
 Europe on **Scaleway's Generative APIs**. Built with **Tauri v2 + Svelte 5**.
 
 Each user brings their **own keys** ("BYO-key"), stored in the OS keychain. The
@@ -37,11 +37,14 @@ The project is built to keep the **conversation data path** in Europe and out
 of US big-tech, and to be **self-reliant** — no shared server to depend on.
 Every provider is brought by the user and billed to the user:
 
-- **Chat** → GLM (Z.ai) on Scaleway's EU infrastructure.
+- **Chat** → GLM-5.3 (Z.ai) on Scaleway's EU infrastructure.
 - **Image understanding** → a Mistral vision model (French) on Scaleway —
   GLM is text-only.
-- **Image generation** → **OVHcloud** (SDXL, French and EU-hosted) as the
-  sovereign option, **Black Forest Labs** (German **FLUX**) for quality, or your
+- **Image generation** → **IONOS** (FLUX.2 [klein], run by a German company in
+  Germany) as the sovereign option for businesses, **Regolo** (Qwen-Image, run
+  by an Italian company in Europe) as the sovereign option for everyone else,
+  **Black Forest Labs** (German **FLUX**) for
+  quality, OVHcloud SDXL until OVHcloud retires it on 10 February 2027, or your
   own endpoint. BFL is the trade-off worth naming: better images, but a
   German-American company with a US entity that trains on your inputs by
   default. The app says so where you choose.
@@ -91,7 +94,7 @@ endpoint for chat; see the Roadmap.
 
 ## Features
 
-- **Streaming chat** with GLM.
+- **Streaming chat** with GLM-5.3.
 - **File uploads** — attach **documents** (PDF, `.docx`, `.odt`, `.pptx`,
   `.xlsx` — text extracted in Rust, in a separate process that is allowed to
   die so a hostile file cannot take the app with it), text/code (folded into
@@ -137,9 +140,10 @@ endpoint for chat; see the Roadmap.
   Docker), or a **Qwant Staan** key (note: Staan sign-up is currently
   business-only with a review process). Settings has a **Save & test** button
   that runs a real query.
-- **Image generation** (🎨) — **OVHcloud** (SDXL, the sovereign default),
-  **Black Forest Labs** (FLUX, higher quality), or a custom OpenAI-images
-  endpoint. No Docker or GPU needed. Off until you add a key. On FLUX you can
+- **Image generation** (🎨) — **IONOS** (FLUX.2 [klein], the sovereign default),
+  **Regolo** (Qwen-Image, sovereign and open to private people),
+  **Black Forest Labs** (FLUX, higher quality), OVHcloud SDXL (until 10 February
+  2027), or a custom OpenAI-images endpoint. No Docker or GPU needed. Off until you add a key. On FLUX you can
   **attach pictures** to generate from — a `flux-2-*` model takes up to eight
   and holds their style across a new image (a matching icon set, one character
   in different scenes), while a `flux-kontext-*` model edits a single picture to
@@ -335,9 +339,13 @@ Nothing is required to launch except a Scaleway key for chat; the rest are
 optional, per-feature, and each brought by the user:
 
 - **Chat / image understanding / artifacts** → a **Scaleway** account + API key.
-- **Image generation** → an **OVHcloud** key (SDXL — French, EU-hosted, the
-  sovereign choice), a **Black Forest Labs** key (FLUX — better quality, US
-  entity, trains on inputs by default), or your own endpoint.
+- **Image generation** → an **IONOS** token (FLUX.2 [klein] — German company,
+  run in Germany, the sovereign choice; IONOS Cloud is sold only to businesses
+  and asks for a company tax number), a **Regolo** key (Qwen-Image — Italian
+  company, run in Europe, open to everyone, free trial), a
+  **Black Forest Labs** key (FLUX — better quality, US entity, trains on inputs
+  by default), an OVHcloud key (SDXL, until 10 February 2027), or your own
+  endpoint.
 - **Web search** → one of, in increasing order of setup:
   - a **Linkup** key — self-serve sign-up at app.linkup.so with a free tier,
     so it's the one option non-technical users can set up entirely alone.

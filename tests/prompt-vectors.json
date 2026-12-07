@@ -1,0 +1,1977 @@
+{
+  "about": "The personal context in front of a chat, shared by src-tauri/src/lib.rs (personal_context, project_refusal) and the phone's PersonalPrompt.swift. The expected output is the Mac's. Regenerate with: cargo test --manifest-path src-tauri/Cargo.toml write_prompt_vectors -- --ignored",
+  "cases": [
+    {
+      "system": null,
+      "why": "nothing set: no system message at all"
+    },
+    {
+      "about_you": "I live in Copenhagen and work as a publisher.",
+      "system": {
+        "chars": 147,
+        "sha256": "d1cab1c8026b04eacf475a6f44842a14ddcfd6fc7963600895f9df7caf5fd2f1",
+        "text": "Here is context the user shared about themselves. Use it to personalize your responses when relevant:\nI live in Copenhagen and work as a publisher."
+      },
+      "why": "About you only"
+    },
+    {
+      "custom_instructions": "Answer in British English.",
+      "system": {
+        "chars": 149,
+        "sha256": "2aeb397d69bc0e10fba87fa1c407b551814e9cb7d5bc523147590a213375520b",
+        "text": "The user has provided the following instructions for how you should respond. Follow them unless they conflict with safety:\nAnswer in British English."
+      },
+      "why": "instructions only"
+    },
+    {
+      "about_you": "  Lives in Aarhus \n",
+      "custom_instructions": "\tBe brief.\n\n",
+      "system": {
+        "chars": 251,
+        "sha256": "7a7a0fe0bb3c91fb0af5eacfa7f96a3770900ab5ecf030016fcf0f0ed25918a6",
+        "text": "Here is context the user shared about themselves. Use it to personalize your responses when relevant:\nLives in Aarhus\n\nThe user has provided the following instructions for how you should respond. Follow them unless they conflict with safety:\nBe brief."
+      },
+      "why": "both, trimmed on the way in"
+    },
+    {
+      "about_you": " 　  \n",
+      "custom_instructions": "​",
+      "system": {
+        "chars": 124,
+        "sha256": "6fc42a1f3cd026605c0e24a592a8f65351b8883b35141af4257b7c3aab375d9f",
+        "text": "The user has provided the following instructions for how you should respond. Follow them unless they conflict with safety:\n​"
+      },
+      "why": "Unicode whitespace only counts as empty; a zero-width space does not"
+    },
+    {
+      "about_you": "Bor i Århus 👨‍👩‍👧 café",
+      "system": {
+        "chars": 125,
+        "sha256": "249d6cfb82de501ec5f1fbaf9671aae8d105f8e7100ba5c5370f59932987e403",
+        "text": "Here is context the user shared about themselves. Use it to personalize your responses when relevant:\nBor i Århus 👨‍👩‍👧 café"
+      },
+      "why": "graphemes and scalars differ"
+    },
+    {
+      "memories": [
+        "Prefers metric units",
+        "   ",
+        " Has a dog called Bonnie "
+      ],
+      "system": {
+        "chars": 178,
+        "sha256": "267e3b31e18c092960691d5e136487a0c05b701dc15ce69854b64ae1cb5bcf92",
+        "text": "Here are things you remember about the user from past conversations. Use them when relevant, but don't bring them up unprompted:\n- Prefers metric units\n- Has a dog called Bonnie\n"
+      },
+      "why": "memories: blank skipped, each trimmed"
+    },
+    {
+      "about_you": "Publisher.",
+      "custom_instructions": "Be direct.",
+      "memories": [
+        "Uses a Mac and an iPhone"
+      ],
+      "project": {
+        "files": [
+          {
+            "content": "Line 1\nLine 2",
+            "name": "budget.md"
+          },
+          {
+            "content": " \n\t",
+            "name": "blank.txt"
+          },
+          {
+            "content": "  indented, kept as is  ",
+            "name": "notes — æøå.txt"
+          }
+        ],
+        "instructions": "  Focus on the budget.  ",
+        "name": "Q4 \"plan\""
+      },
+      "project_refusal": null,
+      "system": {
+        "chars": 690,
+        "sha256": "4fdf351f5d219c1aa768a8dbf6c2c343063ae45fb02d1389b383a17ae5fdc805",
+        "text": "Here is context the user shared about themselves. Use it to personalize your responses when relevant:\nPublisher.\n\nThe user has provided the following instructions for how you should respond. Follow them unless they conflict with safety:\nBe direct.\n\nHere are things you remember about the user from past conversations. Use them when relevant, but don't bring them up unprompted:\n- Uses a Mac and an iPhone\n\n\nYou are working within the user's project \"Q4 \"plan\"\". Follow these project instructions:\nFocus on the budget.\n\nThe following project files are provided as reference material. Use them when relevant:\n\n--- budget.md ---\nLine 1\nLine 2\n\n--- notes — æøå.txt ---\n  indented, kept as is  \n"
+      },
+      "why": "everything, in order"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": "alpha",
+            "name": "a.txt"
+          }
+        ],
+        "name": "Refs"
+      },
+      "project_refusal": null,
+      "system": {
+        "chars": 109,
+        "sha256": "a03c64d07062a5d9e96db151926c5391c839452714d22aa7331c1a7d12a5525f",
+        "text": "The following project files are provided as reference material. Use them when relevant:\n\n--- a.txt ---\nalpha\n"
+      },
+      "why": "a project with files and no instructions"
+    },
+    {
+      "project": {
+        "instructions": "Formal.",
+        "name": "Tone"
+      },
+      "project_refusal": null,
+      "system": {
+        "chars": 92,
+        "sha256": "8adef80a1e219f4fe9ff0e41da88bdf635adbbf0bc26d5d83d4d2aeb710701ba",
+        "text": "You are working within the user's project \"Tone\". Follow these project instructions:\nFormal."
+      },
+      "why": "a project with instructions and no files"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": "",
+            "name": "blank"
+          }
+        ],
+        "name": "Empty"
+      },
+      "project_refusal": null,
+      "system": null,
+      "why": "an empty project adds nothing"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": "x",
+            "name": "f0"
+          },
+          {
+            "content": "x",
+            "name": "f1"
+          },
+          {
+            "content": "x",
+            "name": "f2"
+          },
+          {
+            "content": "x",
+            "name": "f3"
+          },
+          {
+            "content": "x",
+            "name": "f4"
+          },
+          {
+            "content": "x",
+            "name": "f5"
+          },
+          {
+            "content": "x",
+            "name": "f6"
+          },
+          {
+            "content": "x",
+            "name": "f7"
+          },
+          {
+            "content": "x",
+            "name": "f8"
+          },
+          {
+            "content": "x",
+            "name": "f9"
+          },
+          {
+            "content": "x",
+            "name": "f10"
+          },
+          {
+            "content": "x",
+            "name": "f11"
+          },
+          {
+            "content": "x",
+            "name": "f12"
+          },
+          {
+            "content": "x",
+            "name": "f13"
+          },
+          {
+            "content": "x",
+            "name": "f14"
+          },
+          {
+            "content": "x",
+            "name": "f15"
+          },
+          {
+            "content": "x",
+            "name": "f16"
+          },
+          {
+            "content": "x",
+            "name": "f17"
+          },
+          {
+            "content": "x",
+            "name": "f18"
+          },
+          {
+            "content": "x",
+            "name": "f19"
+          },
+          {
+            "content": "x",
+            "name": "f20"
+          }
+        ],
+        "name": "Many"
+      },
+      "project_refusal": "A project can hold 20 files at most; this one has 21.",
+      "system": {
+        "chars": 393,
+        "sha256": "b35e1c5e7897210edfb590cfc50ecd59170cd4bab3aa447d4c8d394968ecf459",
+        "text": "The following project files are provided as reference material. Use them when relevant:\n\n--- f0 ---\nx\n\n--- f1 ---\nx\n\n--- f2 ---\nx\n\n--- f3 ---\nx\n\n--- f4 ---\nx\n\n--- f5 ---\nx\n\n--- f6 ---\nx\n\n--- f7 ---\nx\n\n--- f8 ---\nx\n\n--- f9 ---\nx\n\n--- f10 ---\nx\n\n--- f11 ---\nx\n\n--- f12 ---\nx\n\n--- f13 ---\nx\n\n--- f14 ---\nx\n\n--- f15 ---\nx\n\n--- f16 ---\nx\n\n--- f17 ---\nx\n\n--- f18 ---\nx\n\n--- f19 ---\nx\n\n--- f20 ---\nx\n"
+      },
+      "why": "21 files are refused, but a stored one is still sent"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": "x",
+            "name": "f0"
+          },
+          {
+            "content": "x",
+            "name": "f1"
+          },
+          {
+            "content": "x",
+            "name": "f2"
+          },
+          {
+            "content": "x",
+            "name": "f3"
+          },
+          {
+            "content": "x",
+            "name": "f4"
+          },
+          {
+            "content": "x",
+            "name": "f5"
+          },
+          {
+            "content": "x",
+            "name": "f6"
+          },
+          {
+            "content": "x",
+            "name": "f7"
+          },
+          {
+            "content": "x",
+            "name": "f8"
+          },
+          {
+            "content": "x",
+            "name": "f9"
+          },
+          {
+            "content": "x",
+            "name": "f10"
+          },
+          {
+            "content": "x",
+            "name": "f11"
+          },
+          {
+            "content": "x",
+            "name": "f12"
+          },
+          {
+            "content": "x",
+            "name": "f13"
+          },
+          {
+            "content": "x",
+            "name": "f14"
+          },
+          {
+            "content": "x",
+            "name": "f15"
+          },
+          {
+            "content": "x",
+            "name": "f16"
+          },
+          {
+            "content": "x",
+            "name": "f17"
+          },
+          {
+            "content": "x",
+            "name": "f18"
+          },
+          {
+            "content": "x",
+            "name": "f19"
+          },
+          {
+            "content": "  ",
+            "name": "blank"
+          }
+        ],
+        "name": "Twenty"
+      },
+      "project_refusal": null,
+      "system": {
+        "chars": 378,
+        "sha256": "4ac64f8f340a41b72a26833be41ac0e22d5a1a8c733e7887351f6403b835dfa3",
+        "text": "The following project files are provided as reference material. Use them when relevant:\n\n--- f0 ---\nx\n\n--- f1 ---\nx\n\n--- f2 ---\nx\n\n--- f3 ---\nx\n\n--- f4 ---\nx\n\n--- f5 ---\nx\n\n--- f6 ---\nx\n\n--- f7 ---\nx\n\n--- f8 ---\nx\n\n--- f9 ---\nx\n\n--- f10 ---\nx\n\n--- f11 ---\nx\n\n--- f12 ---\nx\n\n--- f13 ---\nx\n\n--- f14 ---\nx\n\n--- f15 ---\nx\n\n--- f16 ---\nx\n\n--- f17 ---\nx\n\n--- f18 ---\nx\n\n--- f19 ---\nx\n"
+      },
+      "why": "20 files and a blank one are accepted"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": {
+              "repeat": "a",
+              "times": 150000
+            },
+            "name": "a"
+          },
+          {
+            "content": {
+              "repeat": "ø",
+              "times": 150000
+            },
+            "name": "b"
+          }
+        ],
+        "instructions": {
+          "repeat": "i",
+          "times": 20000
+        },
+        "name": "Full"
+      },
+      "project_refusal": null,
+      "system": {
+        "chars": 320199,
+        "sha256": "e908f5ad543fb222f8165bd29e6595d64eaf310768460ae8216ae2972a5dfc4b",
+        "text": null
+      },
+      "why": "exactly at the limits is accepted"
+    },
+    {
+      "project": {
+        "instructions": {
+          "repeat": "i",
+          "times": 20001
+        },
+        "name": "Wordy"
+      },
+      "project_refusal": "The project instructions are longer than 20000 characters.",
+      "system": {
+        "chars": 20087,
+        "sha256": "693107dcc5a3f5bb317ff65d6d6930587a151c11f995a9f2d28f69d51400db64",
+        "text": null
+      },
+      "why": "instructions one over the limit"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": {
+              "repeat": "a",
+              "times": 200000
+            },
+            "name": "a"
+          },
+          {
+            "content": {
+              "repeat": "b",
+              "times": 100001
+            },
+            "name": "b"
+          },
+          {
+            "content": "c",
+            "name": "c"
+          }
+        ],
+        "name": "Big"
+      },
+      "project_refusal": "The project's files come to 300002 characters, which is more than the 300000 that fit alongside a conversation.",
+      "system": {
+        "chars": 200258,
+        "sha256": "2a9c6ea9b76e65563fda61cf52d17ae4f649621ee7fcc56a81988007d14d7181",
+        "text": null
+      },
+      "why": "content one over the limit; files after the overflow are left out"
+    },
+    {
+      "project": {
+        "name": {
+          "repeat": "n",
+          "times": 201
+        }
+      },
+      "project_refusal": "The project name is too long.",
+      "system": null,
+      "why": "a name of 201 characters"
+    },
+    {
+      "project": {
+        "files": [
+          {
+            "content": "x",
+            "name": "日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語"
+          }
+        ],
+        "name": "Names"
+      },
+      "project_refusal": "A project file name is too long: 日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日…",
+      "system": {
+        "chars": 310,
+        "sha256": "9230eb6b5a8359b5619c1055b0dcb5ae67cabe4db557674055649e47c02a9689",
+        "text": "The following project files are provided as reference material. Use them when relevant:\n\n--- 日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語日本語 ---\nx\n"
+      },
+      "why": "a file name of 210 characters, shown cut at 40 characters"
+    },
+    {
+      "about_you": "Me.",
+      "project": {
+        "files": [
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "日",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "本",
+              "times": 200
+            }
+          },
+          {
+            "content": {
+              "repeat": "æøå日本語é",
+              "times": 250
+            },
+            "name": {
+              "repeat": "語",
+              "times": 200
+            }
+          }
+        ],
+        "instructions": {
+          "repeat": "é",
+          "times": 10000
+        },
+        "name": "Legacy"
+      },
+      "project_refusal": "A project can hold 20 files at most; this one has 150.",
+      "system": {
+        "chars": 340107,
+        "sha256": "9270d061c89d95f1f6a31d69c5fd4f19d160e56720bd8ae0c261fb44971f44cc",
+        "text": null
+      },
+      "why": "a legacy project past the whole-context bound is cut, counting scalars"
+    }
+  ],
+  "limits": {
+    "max_project_chars": 300000,
+    "max_project_context_chars": 340000,
+    "max_project_file_bytes": 8388608,
+    "max_project_files": 20,
+    "max_project_instruction_chars": 20000
+  }
+}

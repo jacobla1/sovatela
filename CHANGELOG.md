@@ -1,5 +1,150 @@
 # Changelog
 
+## 1.10.9 — 2026-12-08
+
+- **Regolo: European pictures for everyone.** IONOS sells only to
+  businesses, so private people had no European picture provider once
+  OVHcloud retires SDXL. Regolo, run by the Italian hosting company Seeweb,
+  runs Qwen-Image (Alibaba's open model, strong at lettering) in European
+  data centres, says it keeps no prompts or pictures, and sells to private
+  people, with a free trial. It is now the first choice listed on the Mac and the
+  iPhone and iPad (then IONOS, Black Forest Labs and the others), with step-by-step sign-up and a key limited to
+  Qwen-Image, at about €0.016 a picture. IONOS's note now points people
+  without a company to Regolo rather than Black Forest Labs. Tried with a
+  real key through the custom endpoint before it was built in.
+
+- **IONOS says up front that it is for businesses.** Setting up an IONOS Cloud
+  account asks for a company name and its tax identification number, which
+  the setup steps only said halfway through, and only as "a company name".
+  The IONOS choice now says *businesses only* on the Mac and the iPhone and
+  iPad, the steps name the tax number, and people without a company are
+  pointed to Regolo.
+
+- **Sovatela can make a pictures-only IONOS token.** The token IONOS's steps
+  produce belongs to the account's owner and can manage everything in the
+  account, including servers that cost money. *Settings → Image generation →
+  IONOS → Safer: a token that can only make pictures* now does what IONOS
+  recommends, with your consent at each step: it makes a group allowed only
+  to use the AI Model Hub, a user in that group (with an email address you
+  type and a long random password Sovatela uses once and forgets), and a
+  token for that user, valid a year. It keeps the new token only once it
+  reaches the AI Model Hub, deletes what it made if a step fails, and then
+  offers to delete the old token. IONOS has no Scaleway-style application
+  keys, which is why a user is needed. Where an account requires two-factor
+  sign-in for every user, IONOS can't issue the new user's token this way,
+  and Sovatela says so; the steps by hand are still there. On the iPhone and
+  iPad it works from the saved token. Written from IONOS's API reference and
+  tested against a fake IONOS; not yet run against a real account.
+
+- **Replies are easier to read.** On the Mac, messages are set at 16 pixels
+  rather than 14 (at the default text size), with more space between lines
+  and between paragraphs, headings that stand apart from the text before
+  them, room between list items, and tables ruled by row rather than boxed.
+  On the iPhone and iPad a reply now shows tables as tables (they arrived as
+  rows of `|` characters), quotes with a bar instead of `>`, dividers as
+  lines, and list items that hang from their bullet or number, so a wrapped
+  line stays under its text.
+
+- **IONOS: pictures made in Germany.** OVHcloud retires SDXL, the
+  model Sovatela recommended for pictures, on 10 February 2027, and its
+  catalog has no successor. IONOS, a German company, runs FLUX.2 [klein] 4B
+  (Black Forest Labs' open model, Apache 2.0) on its own hardware in Germany.
+  IONOS says prompts and pictures are handled only there, are never logged or
+  used for training, and pass through no sub-processors. It costs about
+  €0.013 a picture. *Settings → Image generation* lists IONOS, with the
+  steps to sign up, unlock the account and generate a token, and how to make a
+  token that can only use the AI Model Hub. IONOS Cloud is sold to businesses,
+  and the sign-up asks for a company name. Black Forest Labs stays the
+  higher-quality choice. OVHcloud still works until 10 February 2027, and
+  anyone who chose it keeps it until they switch. On the iPhone and iPad the
+  same choice and steps are in Settings and in the setup card.
+
+- **Prices checked on 2026-12-06.** Qwant's Staan now costs €0.002 a search,
+  with 2,000 free a month (it was €0.001, with 1,000 free). OVHcloud's catalog
+  lists SDXL as free, and says it will retire SDXL on 10 February 2027, so
+  OVHcloud pictures are now estimated at nothing. Linkup's $20 of free credit
+  a month is for accounts made with a work email address. The dollar rate is
+  0.926 (the ECB's rate for 4 December). Scaleway's and Black Forest Labs'
+  prices are unchanged. Past usage keeps the prices it was recorded at.
+
+- **An artifact cut off with its reply says why.** When a reply ended inside
+  an artifact (the length limit, an error, a stop), the chat showed "Building…"
+  for good, and the app's closing line was hidden in the unfinished code. Now
+  "Building…" shows only while that reply is arriving; afterwards the chip
+  says the artifact is unfinished and not run, gives the reason, and the code
+  written so far can be opened as text.
+
+- **Sovatela can make the key for the AI models only.** Under *Settings →
+  Scaleway API key*, paste the key you have and type its Access Key ID.
+  Sovatela then makes three things in your Scaleway Organization: an
+  application, a policy giving it only `GenerativeApisModelAccess`, and a key
+  for it (and a second key for the terminal, if you want). The application
+  and policy are named for the computer and the time, for example "Sovatela
+  Mac 2026-12-06 0941 UTC", because Scaleway refuses a second one with a name
+  already in the Organization. If a step fails, the message says which one.
+  The key it makes expires after a year, as the key steps advise for a key
+  made by hand, so a copy of it stops working by itself.
+  - It asks in a native dialog before making anything.
+  - It keeps the new key only once it reaches the models.
+  - It asks again before deleting the key you pasted, and checks afterwards
+    that the pasted key no longer works.
+  - A failure part-way deletes what was made, or names what couldn't be.
+  - The pasted key is never stored.
+- **"GLM-5.3", written out.** The window title, header, composer, Guide,
+  welcome screens and docs name the model with its version again, as
+  intended for 1.10.8. The name comes from one constant that a test ties to
+  the model the app requests, so it cannot drift from it.
+- **A crafted JSON file or reply can no longer crash the app.**
+  `serde_json`, which reads every chat file and every provider's answer,
+  limits how deeply JSON may nest, but a special key got round the limit
+  (RUSTSEC-2026-0650). With the version in 1.10.8, 85 KB of such JSON
+  overflowed the stack, which closes the app. It could come from a chat file
+  someone sent you to import, or from a provider's reply. Nothing is read or
+  sent by it. `serde_json` is now 1.0.157, which refuses such JSON. That
+  version also fixes RUSTSEC-2026-0649, in a feature Sovatela's code does not
+  use.
+- `url` 2.5.9 (RUSTSEC-2026-0592) and `cookie` 0.18.3 (RUSTSEC-2026-0594).
+  Sovatela does not use the function either advisory is about, so no release
+  was exposed. `ws` 8.23.1 (GHSA-37g9-w4hg-h9qr) is used only by the tests
+  and is not in the app.
+- **`zip` 9.2.2**, from 2.6.1: the library that reads and writes Word,
+  Excel, PowerPoint and OpenDocument files. It fixes RUSTSEC-2026-0429 and the
+  three advisories the dependency audit had ignored since 1.10.5
+  (RUSTSEC-2026-0367 to 0369). All four are about unpacking an archive onto
+  disk, which Sovatela never does, so no release was exposed. The audit now
+  ignores nothing. A document with a part this build cannot decompress is
+  still refused whole, as before; the tests now check that against the new
+  version's behaviour, which lists such a part and fails when it is read,
+  where 2.6.1 left it out of the list.
+- `async-executor` 1.14.1, from 1.14.0, which its authors withdrew from
+  crates.io. It is in Linux builds only, through the D-Bus library the link
+  opener uses.
+- `rustls-webpki` 0.103.16, from 0.103.15, for RUSTSEC-2026-0382 (a
+  certificate check that could accept a distrusted intermediate). It is an
+  unused entry in `Cargo.lock` and is not compiled into Sovatela, whose HTTPS
+  goes through the operating system, so no release was exposed.
+
+- **Three document fixes.** A workbook or document whose parts are named
+  from the package root (`/xl/worksheets/…`, which the format allows) lost
+  those parts without a word; they are read now. A number format with quoted
+  text, such as `"days" 0`, made the column show as dates. And `&` written
+  inside a cell (`A &amp; B`) was dropped, so the cell read "A  B".
+
+- **A refused key is no longer called valid.** Scaleway answers 403, not 401,
+  for a key it does not recognise: a random string, a revoked key, or the
+  access key pasted in place of the secret key. Sovatela read a 403 as "the
+  key is valid but lacks permission", which sent people looking in the wrong
+  place. A 401 or 403 now gets one message that names the likeliest cause
+  first, the access key, and then a revoked key or missing permission.
+- DOMPurify, which cleans every reply before it is shown, is updated from
+  3.4.16 to 3.5.1. Five advisories against the versions between need a
+  setting Sovatela does not use: GHSA-cg2g-xh64-v4q7 needs
+  `SAFE_FOR_TEMPLATES` with a DOM output mode, GHSA-qm7q-q8h9-jg8q and
+  GHSA-hrxw-jjj6-2g2j need `SAFE_FOR_TEMPLATES`, GHSA-mrv2-3pqr-j5jr needs
+  `IN_PLACE`, and GHSA-c6gr-qvv4-5v3f needs the XHTML parser. Sovatela sanitizes a string, with the HTML parser,
+  and its one hook only sets a link's title. No release was exposed; it
+  is updated so that it does not ship a sanitizer with known advisories.
+
 ## 1.10.8 — 2026-10-19
 
 - **GLM-5.3.** Scaleway deprecated GLM-5.2 on 16 October and retires it on

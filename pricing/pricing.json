@@ -1,15 +1,17 @@
 {
-  "version": "2026-10-19",
-  "collected": "2026-10-19",
+  "version": "2026-12-06",
+  "collected": "2026-12-06",
   "display_currency": "EUR",
   "fx": {
     "EUR": 1.0,
-    "USD": 0.92
+    "USD": 0.926
   },
   "sources": {
     "scaleway": "https://www.scaleway.com/en/pricing/model-as-a-service/",
     "bfl": "https://bfl.ai/pricing",
-    "ovh": "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/",
+    "ovh": "https://www.ovhcloud.com/en/public-cloud/ai-endpoints/catalog/",
+    "ionos": "https://docs.ionos.com/cloud/support/general-information/price-list/ionos-cloud-eur-en",
+    "regolo": "https://regolo.ai/pricing/",
     "linkup": "https://www.linkup.so/",
     "staan": "https://staan.ai/",
     "fx": "https://www.ecb.europa.eu/stats/policy_and_exchange_rates/euro_reference_exchange_rates/html/index.en.html"
@@ -17,9 +19,11 @@
   "free": {
     "scaleway": "first 1M tokens free",
     "bfl": "none",
-    "ovh": "rough estimate — OVHcloud bills by compute-time, no published per-image price; verify on your invoice",
-    "linkup": "~$20 credit/month (~4,000 searches)",
-    "staan": "1,000 searches/month",
+    "ionos": "none",
+    "regolo": "30-day free trial for new accounts, then pay as you go",
+    "ovh": "SDXL is listed as free, and OVHcloud retires it on 2027-02-10; verify on your invoice",
+    "linkup": "$20 credit/month with a work email (~4,000 searches)",
+    "staan": "2,000 searches/month",
     "searxng": "free (self-hosted)"
   },
   "ai": {
@@ -40,13 +44,15 @@
     "flux-2-flex": { "per_unit": 0.05, "currency": "USD" },
     "flux-2-klein-9b": { "per_unit": 0.015, "currency": "USD" },
     "flux-2-klein-4b": { "per_unit": 0.014, "currency": "USD" },
-    "ovh-sdxl": { "per_unit": 0.004, "currency": "EUR" },
+    "ionos-flux-2-klein-4b": { "per_unit": 0.013, "currency": "EUR" },
+    "regolo-qwen-image": { "per_unit": 0.0157, "currency": "EUR" },
+    "ovh-sdxl": { "per_unit": 0.0, "currency": "EUR" },
     "custom": { "per_unit": 0.0, "currency": "EUR" }
   },
   "search": {
     "default": { "per_unit": 0.0, "currency": "EUR" },
     "linkup": { "per_unit": 0.005, "currency": "USD" },
-    "staan": { "per_unit": 0.001, "currency": "EUR" },
+    "staan": { "per_unit": 0.002, "currency": "EUR" },
     "searxng": { "per_unit": 0.0, "currency": "EUR" }
   }
 }

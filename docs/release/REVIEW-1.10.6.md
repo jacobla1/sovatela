@@ -373,8 +373,10 @@ the source text (I5).
 
 ## 4. The announcement
 
-- [ ] Refresh `docs/release/ANNOUNCEMENT.md` (still written for 1.10.2)
-      against 1.10.7 and this register. It must not claim offline artifacts
+- [x] Refresh `docs/release/ANNOUNCEMENT.md` (still written for 1.10.2)
+      against 1.10.7 and this register. **Done 2026-11-19, for 1.10.9**: the
+      model named, the models-only key, artifact connections on Windows and
+      Linux, four advisories; the forbidden claims listed in its header. It must not claim offline artifacts
       (unless §2 makes it true and it is verified), tested Windows or Linux,
       full cloud-file support, or "no known issues".
 - [ ] Have it reviewed: supply it as `ANNOUNCEMENT-DRAFT.md` with the 1.10.7
@@ -479,12 +481,32 @@ Released as 1.10.8 on 2026-10-19T23:39:32Z; the record is
 
 ## 7. Planned for 1.10.9
 
-- [ ] **"GLM-5.3", not "GLM"** (owner, 2026-10-20). The owner wanted the
+- [x] **"GLM-5.3", not "GLM"** (owner, 2026-10-20). The owner wanted the
       version written out; 1.10.8 shipped "GLM" because the choice was
       misread. Name it from one constant in the interface, tied to
       `glm::DEFAULT_MODEL` by a test, and use "GLM-5.3" in the window title,
       header, composer, Guide, site and docs.
+      Done in the app and this repository's docs: `src/lib/model.js`
+      `MODEL_NAME` feeds every screen; `tests/modelName.test.js` ties it to
+      `DEFAULT_MODEL`, checks both window-title sources, and fails on a
+      version written out by hand in a component. Where a doc means the
+      model family (text-only, reasoning, the Ollama comparison, trademark
+      lists), it still says "GLM". **Still owed: the site** (`sovatela-web`),
+      published with the release.
 - [ ] **Sovatela makes the models-only key itself** (moved from 1.10.8; see
-      §5).
-- [ ] **`zip` 9**, after 2026-10-30 (moved from §6).
+      §5). Built: `src-tauri/src/iam.rs`, `make_models_only_key`, and the key
+      page's *Or let Sovatela make a key for the AI models only*. The
+      sequence is tested against a fake Scaleway.
+      - **Owner, 2026-11-18:** delete the pasted key in the app, by its
+        typed Access Key ID, after a dialog showing that key; then check
+        that the pasted secret no longer works.
+      - **Still owed: the installed-build test against a real account**,
+        with a throwaway key. It must confirm three answers the fake assumes:
+        - which status the account API gives an unknown or deleted key (401
+          or 403; both are handled);
+        - that the look-up returns `user_id` or `application_id`;
+        - how long the new policy takes to apply (the app waits up to
+          3 minutes).
+- [x] **`zip` 9**, after 2026-10-30 (moved from §6). 9.2.2 in #90
+      (2026-11-16); the audit ignores nothing.
 

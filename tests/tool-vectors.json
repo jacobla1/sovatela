@@ -1,0 +1,1427 @@
+{
+  "about": "The Mac's research tools against the iPhone/iPad port. lib.rs (tool_vectors) checks every case against its own functions, so these are the Mac's answers; ios/SovatelaTests/ToolVectorTests.swift checks the port against the same cases.",
+  "calc": [
+    {
+      "expr": "414900 / 12",
+      "value": "34575"
+    },
+    {
+      "expr": "(353983 - 269668) / 269668 * 100",
+      "value": "31.266224"
+    },
+    {
+      "expr": "  2 * (3 + 4)  ",
+      "value": "14"
+    },
+    {
+      "expr": "10 / 4",
+      "value": "2.5"
+    },
+    {
+      "expr": "0.1 + 0.2",
+      "value": "0.3"
+    },
+    {
+      "expr": "2^10",
+      "value": "1024"
+    },
+    {
+      "expr": "-2^2",
+      "value": "-4"
+    },
+    {
+      "expr": "2^3^2",
+      "value": "512"
+    },
+    {
+      "expr": "2^-1",
+      "value": "0.5"
+    },
+    {
+      "expr": "7 % 3",
+      "value": "1"
+    },
+    {
+      "expr": "-7 % 3",
+      "value": "-1"
+    },
+    {
+      "expr": "2*-3",
+      "value": "-6"
+    },
+    {
+      "expr": "+5",
+      "value": "5"
+    },
+    {
+      "expr": "--3",
+      "value": "3"
+    },
+    {
+      "expr": "1e3 + 1",
+      "value": "1001"
+    },
+    {
+      "expr": "1.5e-3",
+      "value": "0.0015"
+    },
+    {
+      "expr": "1e15",
+      "value": "1000000000000000"
+    },
+    {
+      "expr": "-0",
+      "value": "0"
+    },
+    {
+      "expr": "sqrt(2)",
+      "value": "1.414214"
+    },
+    {
+      "expr": "abs(-3.25)",
+      "value": "3.25"
+    },
+    {
+      "expr": "floor(-1.5)",
+      "value": "-2"
+    },
+    {
+      "expr": "ceil(1.2)",
+      "value": "2"
+    },
+    {
+      "expr": "round(2.5)",
+      "value": "3"
+    },
+    {
+      "expr": "round(-2.5)",
+      "value": "-3"
+    },
+    {
+      "expr": "signum(-4)",
+      "value": "-1"
+    },
+    {
+      "expr": "max(1, 5, 3)",
+      "value": "5"
+    },
+    {
+      "expr": "min(4,2)",
+      "value": "2"
+    },
+    {
+      "expr": "pi",
+      "value": "3.141593"
+    },
+    {
+      "expr": "e",
+      "value": "2.718282"
+    },
+    {
+      "expr": "ln(e)",
+      "value": "1"
+    },
+    {
+      "expr": "exp(0)",
+      "value": "1"
+    },
+    {
+      "expr": "atan2(1, 1) * 4",
+      "value": "3.141593"
+    },
+    {
+      "error": true,
+      "expr": ""
+    },
+    {
+      "error": true,
+      "expr": "1 / 0"
+    },
+    {
+      "error": true,
+      "expr": "0 / 0"
+    },
+    {
+      "error": true,
+      "expr": "sqrt(-1)"
+    },
+    {
+      "error": true,
+      "expr": "2 +"
+    },
+    {
+      "error": true,
+      "expr": "(1"
+    },
+    {
+      "error": true,
+      "expr": "1)"
+    },
+    {
+      "error": true,
+      "expr": "3 4"
+    },
+    {
+      "error": true,
+      "expr": "x + 1"
+    },
+    {
+      "error": true,
+      "expr": "foo(1)"
+    },
+    {
+      "error": true,
+      "expr": "50%"
+    },
+    {
+      "error": true,
+      "expr": "1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1 + 1"
+    }
+  ],
+  "clamp_query": [
+    {
+      "original": "the original",
+      "out": "short one",
+      "rewritten": "  short one  "
+    },
+    {
+      "original": "the original",
+      "out": "the original",
+      "rewritten": ""
+    },
+    {
+      "original": "the original",
+      "out": "the original",
+      "rewritten": "   "
+    }
+  ],
+  "history": {
+    "clean_title": [
+      {
+        "in": "  Ferry\nto  Aarhus ",
+        "out": "Ferry to Aarhus"
+      },
+      {
+        "in": "a‮b​c",
+        "out": "abc"
+      },
+      {
+        "in": "​⁦",
+        "out": null
+      },
+      {
+        "in": "",
+        "out": null
+      },
+      {
+        "in": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+        "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      },
+      {
+        "in": "tab\there",
+        "out": "tab here"
+      },
+      {
+        "in": "x\u0007y",
+        "out": "xy"
+      },
+      {
+        "in": "  ",
+        "out": null
+      },
+      {
+        "in": "Ünïcödé ✓ title",
+        "out": "Ünïcödé ✓ title"
+      }
+    ],
+    "download_name": [
+      {
+        "ext": "md",
+        "out": "Trip to Aarhus.md",
+        "title": "Trip to Aarhus"
+      },
+      {
+        "ext": "json",
+        "out": "cd.json",
+        "title": "a/b\\c:d"
+      },
+      {
+        "ext": "md",
+        "out": "document.md",
+        "title": "..."
+      },
+      {
+        "ext": "md",
+        "out": "notes.MD",
+        "title": "notes.MD"
+      },
+      {
+        "ext": "json",
+        "out": "spaced.json",
+        "title": "  spaced  "
+      },
+      {
+        "ext": "md",
+        "out": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx.md",
+        "title": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+      }
+    ],
+    "fact_array": [
+      {
+        "in": "Sure! [\"Lives in Oslo\", \" Prefers short answers \", \"\", 3]",
+        "out": [
+          "Lives in Oslo",
+          "Prefers short answers"
+        ]
+      },
+      {
+        "in": "no array",
+        "out": []
+      },
+      {
+        "in": "```json\n[\"A\"]\n```",
+        "out": [
+          "A"
+        ]
+      },
+      {
+        "in": "][",
+        "out": []
+      },
+      {
+        "in": "[\"xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx\",\"ok\"]",
+        "out": [
+          "ok"
+        ]
+      },
+      {
+        "in": "[{\"a\":1}]",
+        "out": []
+      },
+      {
+        "in": "[] trailing",
+        "out": []
+      }
+    ],
+    "import": [
+      {
+        "file": {
+          "id": "x",
+          "messages": [
+            {
+              "attachments": [
+                {
+                  "dataUrl": "data:image/png;base64,AAAA",
+                  "kind": "image",
+                  "name": "p.png"
+                },
+                {
+                  "kind": "error",
+                  "name": "refused"
+                }
+              ],
+              "role": "user",
+              "text": "hi"
+            },
+            {
+              "role": "assistant",
+              "steps": [
+                "🔎 one"
+              ],
+              "text": "hello"
+            }
+          ],
+          "schema": 1,
+          "title": "Fine"
+        },
+        "out": {
+          "ok": true
+        }
+      },
+      {
+        "file": {
+          "app": "sovatela",
+          "id": "c1",
+          "messages": [
+            {
+              "at": 1,
+              "attachments": [
+                {
+                  "content": "08:00 Odden\n09:15 Aarhus\n\n",
+                  "kind": "text",
+                  "name": "times.txt"
+                },
+                {
+                  "dataUrl": "data:image/png;base64,AAAA",
+                  "kind": "image",
+                  "name": "map.png"
+                }
+              ],
+              "role": "user",
+              "text": "  Plan a ferry trip  "
+            },
+            {
+              "role": "assistant",
+              "steps": [
+                "🔎 Searching the web: ferry"
+              ],
+              "text": "Take the **08:00** from Odden."
+            },
+            {
+              "role": "system",
+              "text": "ignored role name"
+            },
+            {
+              "text": "no role, skipped"
+            }
+          ],
+          "project_id": null,
+          "schema": 1,
+          "title": "Trip to Aarhus",
+          "title_custom": false,
+          "updated_at": "2026-11-20T10:00:00.000Z"
+        },
+        "out": {
+          "error": "that file has a message with no sender"
+        }
+      },
+      {
+        "file": {
+          "messages": []
+        },
+        "out": {
+          "error": "that chat has nothing in it to import."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "role": "user",
+              "text": "hi"
+            }
+          ],
+          "schema": 9
+        },
+        "out": {
+          "error": "that chat was saved by a newer version of Sovatela (format 9, this version reads 1). Update the app to import it."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "role": "tool",
+              "text": "x"
+            }
+          ]
+        },
+        "out": {
+          "error": "that file has a message from “tool”, which is not a part of a conversation this app can show"
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "text": "x"
+            }
+          ]
+        },
+        "out": {
+          "error": "that file has a message with no sender"
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "role": "user",
+              "text": 5
+            }
+          ]
+        },
+        "out": {
+          "error": "that file has a message whose text is not text"
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "content": "hi",
+              "role": "user"
+            }
+          ]
+        },
+        "out": {
+          "error": "that chat's messages use “content” where this app uses “text”, so there would be nothing to show. It looks like an export from a different app, and only chats exported from Sovatela can be imported."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "role": "user",
+              "text": "  "
+            }
+          ]
+        },
+        "out": {
+          "error": "that chat has no text or attachments in any of its messages, so there would be nothing to show."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "attachments": [
+                {
+                  "dataUrl": "https://tracker.example/pixel.png",
+                  "kind": "image",
+                  "name": "x"
+                }
+              ],
+              "role": "user",
+              "text": "hi"
+            }
+          ]
+        },
+        "out": {
+          "error": "that chat could not be imported: an image attachment points somewhere other than the file itself (https://tracker.example/pixel.png). Images have to be stored in the file to be imported."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "attachments": [
+                {
+                  "kind": "video",
+                  "name": "x"
+                }
+              ],
+              "role": "user",
+              "text": "hi"
+            }
+          ]
+        },
+        "out": {
+          "error": "that chat could not be imported: an attachment is of an unknown kind (video)."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "attachments": [
+                {
+                  "content": 7,
+                  "kind": "text",
+                  "name": "x"
+                }
+              ],
+              "role": "user",
+              "text": "hi"
+            }
+          ]
+        },
+        "out": {
+          "error": "that chat could not be imported: a text attachment's content is not text."
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "role": "assistant",
+              "steps": [
+                "ok",
+                3
+              ],
+              "text": "hi"
+            }
+          ]
+        },
+        "out": {
+          "error": "that file has a message whose research steps are not short lines of text"
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "role": "assistant",
+              "steps": "no",
+              "text": "hi"
+            }
+          ]
+        },
+        "out": {
+          "error": "that file has a message whose research steps are not a list"
+        }
+      },
+      {
+        "file": {
+          "messages": [
+            {
+              "attachments": "no",
+              "role": "user",
+              "text": "hi"
+            }
+          ]
+        },
+        "out": {
+          "error": "that file has a message whose attachments are not a list"
+        }
+      },
+      {
+        "file": [
+          1,
+          2
+        ],
+        "out": {
+          "error": "that file does not contain a conversation"
+        }
+      }
+    ],
+    "markdown": [
+      {
+        "conversation": {
+          "app": "sovatela",
+          "id": "c1",
+          "messages": [
+            {
+              "at": 1,
+              "attachments": [
+                {
+                  "content": "08:00 Odden\n09:15 Aarhus\n\n",
+                  "kind": "text",
+                  "name": "times.txt"
+                },
+                {
+                  "dataUrl": "data:image/png;base64,AAAA",
+                  "kind": "image",
+                  "name": "map.png"
+                }
+              ],
+              "role": "user",
+              "text": "  Plan a ferry trip  "
+            },
+            {
+              "role": "assistant",
+              "steps": [
+                "🔎 Searching the web: ferry"
+              ],
+              "text": "Take the **08:00** from Odden."
+            },
+            {
+              "role": "system",
+              "text": "ignored role name"
+            },
+            {
+              "text": "no role, skipped"
+            }
+          ],
+          "project_id": null,
+          "schema": 1,
+          "title": "Trip to Aarhus",
+          "title_custom": false,
+          "updated_at": "2026-11-20T10:00:00.000Z"
+        },
+        "out": "# Trip to Aarhus\n\n*Last updated: 2026-11-20T10:00:00.000Z*\n\n---\n\n## You\n\nPlan a ferry trip\n\n*[attached: times.txt]*\n\n```\n08:00 Odden\n09:15 Aarhus\n```\n\n*[image: map.png]*\n\n## Sovatela\n\nTake the **08:00** from Odden.\n\n## system\n\nignored role name\n\n"
+      },
+      {
+        "conversation": {
+          "app": "sovatela",
+          "id": "c1",
+          "messages": [],
+          "project_id": null,
+          "schema": 1,
+          "title": "Empty",
+          "title_custom": false,
+          "updated_at": ""
+        },
+        "out": "# Empty\n\n---\n\n"
+      }
+    ],
+    "searchable": [
+      {
+        "conversation": {
+          "app": "sovatela",
+          "id": "c1",
+          "messages": [
+            {
+              "at": 1,
+              "attachments": [
+                {
+                  "content": "08:00 Odden\n09:15 Aarhus\n\n",
+                  "kind": "text",
+                  "name": "times.txt"
+                },
+                {
+                  "dataUrl": "data:image/png;base64,AAAA",
+                  "kind": "image",
+                  "name": "map.png"
+                }
+              ],
+              "role": "user",
+              "text": "  Plan a ferry trip  "
+            },
+            {
+              "role": "assistant",
+              "steps": [
+                "🔎 Searching the web: ferry"
+              ],
+              "text": "Take the **08:00** from Odden."
+            },
+            {
+              "role": "system",
+              "text": "ignored role name"
+            },
+            {
+              "text": "no role, skipped"
+            }
+          ],
+          "project_id": null,
+          "schema": 1,
+          "title": "Trip to Aarhus",
+          "title_custom": false,
+          "updated_at": "2026-11-20T10:00:00.000Z"
+        },
+        "out": "  Plan a ferry trip  \ntimes.txt\n08:00 Odden\n09:15 Aarhus\n\n\nmap.png\nTake the **08:00** from Odden.\nignored role name\nno role, skipped\n"
+      }
+    ],
+    "snippet": [
+      {
+        "needle": "copenhagen",
+        "out": [
+          "Short text with",
+          "Copenhagen",
+          "in it"
+        ],
+        "text": "Short text with Copenhagen in it"
+      },
+      {
+        "needle": "keyword",
+        "out": [
+          "…keeps going before the",
+          "KEYWORD",
+          "appears and then continues for quite a while after it so the sn…"
+        ],
+        "text": "This is a fairly long line of text that keeps going before the KEYWORD appears and then continues for quite a while after it so the snippet has to be cut on both sides of the match."
+      },
+      {
+        "needle": "target",
+        "out": [
+          "…ond paragraph has the",
+          "target",
+          "word."
+        ],
+        "text": "First paragraph.\n\n\n   Second   paragraph has the target   word."
+      },
+      {
+        "needle": "øster",
+        "out": [
+          "Ærø og Ålborg — både",
+          "Øster",
+          "og øst"
+        ],
+        "text": "Ærø og Ålborg — både Øster og øst"
+      },
+      {
+        "needle": "needle",
+        "out": [
+          "",
+          "needle",
+          "at start, then more"
+        ],
+        "text": "needle at start, then more"
+      }
+    ],
+    "tokens": [
+      {
+        "in": "",
+        "out": 0
+      },
+      {
+        "in": "hello world",
+        "out": 2
+      },
+      {
+        "in": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+        "out": 100
+      },
+      {
+        "in": "日本語のテキスト",
+        "out": 8
+      },
+      {
+        "in": "Ærø og Ålborg",
+        "out": 3
+      },
+      {
+        "in": "Привет мир",
+        "out": 4
+      },
+      {
+        "in": "😀😀😀😀",
+        "out": 2
+      },
+      {
+        "in": "word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word word ",
+        "out": 50
+      }
+    ]
+  },
+  "image": {
+    "asset_name": [
+      {
+        "chat": "0b6f6e2a-1c1e-4bd8-9b55-2f0c51d3c0aa",
+        "data": "data:image/png;base64,AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+        "name": "0b6f6e2a-1c1e-4bd8-9b55-2f0c51d3c0aa-24795a856f007cc8"
+      },
+      {
+        "chat": "chat_2",
+        "data": "data:image/jpeg;base64,/9j/BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "name": "chat_2-3098e4c9bc7a5520"
+      }
+    ],
+    "bfl_body": [
+      {
+        "body": {
+          "height": 1024,
+          "prompt": "a fox",
+          "width": 1024
+        },
+        "model": "flux-pro-1.1",
+        "prompt": "a fox",
+        "references": []
+      },
+      {
+        "body": {
+          "input_image": "AAA",
+          "prompt": "make it red"
+        },
+        "model": "flux-kontext-pro",
+        "prompt": "make it red",
+        "references": [
+          "AAA"
+        ]
+      },
+      {
+        "body": {
+          "height": 1024,
+          "input_image": "A1",
+          "input_image_2": "A2",
+          "input_image_3": "A3",
+          "prompt": "same style",
+          "width": 1024
+        },
+        "model": "flux-2-pro",
+        "prompt": "same style",
+        "references": [
+          "A1",
+          "A2",
+          "A3"
+        ]
+      },
+      {
+        "body": {
+          "height": 1024,
+          "image_prompt": "R",
+          "prompt": "vary",
+          "width": 1024
+        },
+        "model": "flux-pro-1.1",
+        "prompt": "vary",
+        "references": [
+          "R"
+        ]
+      }
+    ],
+    "bfl_polling": [
+      {
+        "ok": true,
+        "url": "https://api.eu.bfl.ai/v1/get_result?id=1"
+      },
+      {
+        "ok": true,
+        "url": "https://api.eu2.bfl.ai/v1/get_result?id=1"
+      },
+      {
+        "ok": true,
+        "url": "https://api.eu17.bfl.ai/x"
+      },
+      {
+        "ok": true,
+        "url": "https://API.EU1.BFL.AI/x"
+      },
+      {
+        "ok": false,
+        "url": "http://api.eu.bfl.ai/x"
+      },
+      {
+        "ok": false,
+        "url": "https://api.us.bfl.ai/x"
+      },
+      {
+        "ok": false,
+        "url": "https://api.us1.bfl.ai/x"
+      },
+      {
+        "ok": false,
+        "url": "https://api.eu.bfl.ai.evil.example/x"
+      },
+      {
+        "ok": false,
+        "url": "https://api.eux.bfl.ai/x"
+      },
+      {
+        "ok": false,
+        "url": "https://api.bfl.ai/x"
+      },
+      {
+        "ok": false,
+        "url": "https://eu.bfl.ai/x"
+      },
+      {
+        "ok": false,
+        "url": "not a url"
+      }
+    ],
+    "own_asset": [
+      {
+        "chat": "abc",
+        "name": "abc-0123456789abcdef",
+        "ok": true
+      },
+      {
+        "chat": "abc",
+        "name": "abc-0123456789ABCDEF",
+        "ok": false
+      },
+      {
+        "chat": "abc",
+        "name": "abc-0123456789abcde",
+        "ok": false
+      },
+      {
+        "chat": "abc",
+        "name": "abd-0123456789abcdef",
+        "ok": false
+      },
+      {
+        "chat": "abc",
+        "name": "C:secret.txt",
+        "ok": false
+      },
+      {
+        "chat": "abc",
+        "name": "abc-../../etc/passwd1",
+        "ok": false
+      }
+    ],
+    "provider": [
+      {
+        "provider": "",
+        "resolved": "ionos",
+        "url": ""
+      },
+      {
+        "provider": "ionos",
+        "resolved": "ionos",
+        "url": "https://img.example"
+      },
+      {
+        "provider": "",
+        "resolved": "custom",
+        "url": "https://img.example"
+      },
+      {
+        "provider": "bfl",
+        "resolved": "bfl",
+        "url": "https://img.example"
+      },
+      {
+        "provider": "regolo",
+        "resolved": "regolo",
+        "url": ""
+      },
+      {
+        "provider": "  ovh ",
+        "resolved": "ovh",
+        "url": ""
+      }
+    ],
+    "reference_limit": [
+      {
+        "limit": 8,
+        "model": "flux-2-pro"
+      },
+      {
+        "limit": 8,
+        "model": "flux-2-max"
+      },
+      {
+        "limit": 4,
+        "model": "flux-2-klein-9b"
+      },
+      {
+        "limit": 1,
+        "model": "flux-kontext-pro"
+      },
+      {
+        "limit": 1,
+        "model": "flux-pro-1.1"
+      },
+      {
+        "limit": 1,
+        "model": "flux-dev"
+      }
+    ],
+    "sniff": [
+      {
+        "hex": "89504e470d0a1a0a0000",
+        "mime": "image/png"
+      },
+      {
+        "hex": "ffd8ffe000104a464946",
+        "mime": "image/jpeg"
+      },
+      {
+        "hex": "474946383961",
+        "mime": "image/gif"
+      },
+      {
+        "hex": "474946383761",
+        "mime": "image/gif"
+      },
+      {
+        "hex": "524946460000000057454250",
+        "mime": "image/webp"
+      },
+      {
+        "hex": "52494646000000005741564546",
+        "mime": null
+      },
+      {
+        "hex": "3c73766720786d6c6e733d",
+        "mime": null
+      },
+      {
+        "hex": "3c21646f63747970652068746d6c3e",
+        "mime": null
+      },
+      {
+        "hex": "",
+        "mime": null
+      }
+    ]
+  },
+  "leaked": [
+    {
+      "args": {
+        "query": "eu ai act"
+      },
+      "content": "<tool_call>web_search\n<arg_key>query</arg_key>\n<arg_value>eu ai act</arg_value>\n</tool_call>",
+      "name": "web_search"
+    },
+    {
+      "args": {
+        "expression": "2 * 21"
+      },
+      "content": "Let me look.<tool_call>calculate\n<arg_key>expression</arg_key><arg_value> 2 * 21 </arg_value>",
+      "name": "calculate"
+    },
+    {
+      "args": {
+        "expression": "1+1"
+      },
+      "content": "<tool_call>{\"name\":\"calculate\",\"arguments\":{\"expression\":\"1+1\"}}</tool_call>",
+      "name": "calculate"
+    },
+    {
+      "args": {
+        "url": "https://e.example"
+      },
+      "content": "<tool_call>{\"name\":\"fetch_page\",\"parameters\":{\"url\":\"https://e.example\"}}",
+      "name": "fetch_page"
+    },
+    {
+      "args": {},
+      "content": "<tool_call>{\"name\":\"web_search\"}",
+      "name": "web_search"
+    },
+    {
+      "args": {
+        "query": "x"
+      },
+      "content": "<tool_call>{\"query\":\"x\"}",
+      "name": "web_search"
+    },
+    {
+      "content": "<tool_call>{\"other\":1}",
+      "name": null
+    },
+    {
+      "content": "no call here",
+      "name": null
+    }
+  ],
+  "private_host": [
+    {
+      "host": "localhost",
+      "private": true
+    },
+    {
+      "host": "LOCALHOST",
+      "private": true
+    },
+    {
+      "host": "foo.localhost",
+      "private": true
+    },
+    {
+      "host": "printer.local",
+      "private": true
+    },
+    {
+      "host": "svc.internal",
+      "private": true
+    },
+    {
+      "host": "",
+      "private": true
+    },
+    {
+      "host": "[::1]",
+      "private": true
+    },
+    {
+      "host": "10.0.0.1",
+      "private": true
+    },
+    {
+      "host": "8.8.8.8",
+      "private": false
+    },
+    {
+      "host": "example.com",
+      "private": false
+    },
+    {
+      "host": "localhost.example.com",
+      "private": false
+    },
+    {
+      "host": "local",
+      "private": false
+    }
+  ],
+  "private_ip": [
+    {
+      "ip": "127.0.0.1",
+      "private": true
+    },
+    {
+      "ip": "127.8.9.10",
+      "private": true
+    },
+    {
+      "ip": "10.1.2.3",
+      "private": true
+    },
+    {
+      "ip": "172.16.0.1",
+      "private": true
+    },
+    {
+      "ip": "172.31.255.255",
+      "private": true
+    },
+    {
+      "ip": "172.32.0.1",
+      "private": false
+    },
+    {
+      "ip": "192.168.1.1",
+      "private": true
+    },
+    {
+      "ip": "169.254.169.254",
+      "private": true
+    },
+    {
+      "ip": "0.0.0.0",
+      "private": true
+    },
+    {
+      "ip": "0.1.2.3",
+      "private": true
+    },
+    {
+      "ip": "255.255.255.255",
+      "private": true
+    },
+    {
+      "ip": "224.0.0.1",
+      "private": true
+    },
+    {
+      "ip": "100.64.0.1",
+      "private": true
+    },
+    {
+      "ip": "100.127.255.255",
+      "private": true
+    },
+    {
+      "ip": "100.128.0.1",
+      "private": false
+    },
+    {
+      "ip": "192.0.0.8",
+      "private": true
+    },
+    {
+      "ip": "198.18.0.1",
+      "private": true
+    },
+    {
+      "ip": "198.19.255.255",
+      "private": true
+    },
+    {
+      "ip": "198.20.0.1",
+      "private": false
+    },
+    {
+      "ip": "192.0.2.1",
+      "private": true
+    },
+    {
+      "ip": "198.51.100.1",
+      "private": true
+    },
+    {
+      "ip": "203.0.113.1",
+      "private": true
+    },
+    {
+      "ip": "240.0.0.1",
+      "private": true
+    },
+    {
+      "ip": "8.8.8.8",
+      "private": false
+    },
+    {
+      "ip": "1.1.1.1",
+      "private": false
+    },
+    {
+      "ip": "151.101.1.140",
+      "private": false
+    },
+    {
+      "ip": "::1",
+      "private": true
+    },
+    {
+      "ip": "::",
+      "private": true
+    },
+    {
+      "ip": "ff02::1",
+      "private": true
+    },
+    {
+      "ip": "fd00::1",
+      "private": true
+    },
+    {
+      "ip": "fc00::1",
+      "private": true
+    },
+    {
+      "ip": "fe80::1",
+      "private": true
+    },
+    {
+      "ip": "::ffff:127.0.0.1",
+      "private": true
+    },
+    {
+      "ip": "::ffff:10.0.0.1",
+      "private": true
+    },
+    {
+      "ip": "::ffff:8.8.8.8",
+      "private": false
+    },
+    {
+      "ip": "::127.0.0.1",
+      "private": true
+    },
+    {
+      "ip": "64:ff9b::8.8.8.8",
+      "private": true
+    },
+    {
+      "ip": "64:ff9b:1::1",
+      "private": true
+    },
+    {
+      "ip": "fec0::1",
+      "private": true
+    },
+    {
+      "ip": "2002::1",
+      "private": true
+    },
+    {
+      "ip": "2001::1",
+      "private": true
+    },
+    {
+      "ip": "2001:db8::1",
+      "private": true
+    },
+    {
+      "ip": "::ffff:0:8.8.8.8",
+      "private": true
+    },
+    {
+      "ip": "2a00:1450:4001::1",
+      "private": false
+    },
+    {
+      "ip": "2606:4700::1111",
+      "private": false
+    }
+  ],
+  "strip_reasoning": [
+    {
+      "in": "<think>x</think>Answer",
+      "out": "Answer"
+    },
+    {
+      "in": "<think>a</think>One <think>b</think>two",
+      "out": "One two"
+    },
+    {
+      "in": "Hi <think>never closed",
+      "out": "Hi"
+    },
+    {
+      "in": "Text<tool_call>web_search",
+      "out": "Text"
+    },
+    {
+      "in": "a</think>b",
+      "out": "ab"
+    },
+    {
+      "in": "  plain  ",
+      "out": "plain"
+    },
+    {
+      "in": "<think>only reasoning</think>",
+      "out": ""
+    }
+  ],
+  "token_belongs": [
+    {
+      "ok": true,
+      "stored": "",
+      "url": "https://a.example"
+    },
+    {
+      "ok": true,
+      "stored": "https://a.example",
+      "url": "https://a.example/search"
+    },
+    {
+      "ok": true,
+      "stored": "https://a.example",
+      "url": "https://A.EXAMPLE/"
+    },
+    {
+      "ok": true,
+      "stored": "https://a.example",
+      "url": "https://a.example:443/x"
+    },
+    {
+      "ok": false,
+      "stored": "https://a.example",
+      "url": "https://b.example"
+    },
+    {
+      "ok": false,
+      "stored": "https://a.example",
+      "url": "https://a.example:8443"
+    },
+    {
+      "ok": false,
+      "stored": "https://a.example",
+      "url": "http://a.example"
+    },
+    {
+      "ok": false,
+      "stored": "https://a.example",
+      "url": "not a url"
+    },
+    {
+      "ok": true,
+      "stored": "https://a.example:8443",
+      "url": "https://a.example:8443/search"
+    }
+  ],
+  "transport": [
+    {
+      "ok": true,
+      "url": ""
+    },
+    {
+      "ok": true,
+      "url": "https://s.example"
+    },
+    {
+      "ok": false,
+      "url": "http://s.example"
+    },
+    {
+      "ok": true,
+      "url": "http://localhost:8888"
+    },
+    {
+      "ok": true,
+      "url": "http://search.localhost"
+    },
+    {
+      "ok": true,
+      "url": "http://127.0.0.1"
+    },
+    {
+      "ok": true,
+      "url": "http://127.5.5.5:8080"
+    },
+    {
+      "ok": true,
+      "url": "http://[::1]:8080"
+    },
+    {
+      "ok": false,
+      "url": "http://10.0.0.5"
+    },
+    {
+      "ok": false,
+      "url": "ftp://s.example"
+    },
+    {
+      "ok": false,
+      "url": "s.example"
+    }
+  ]
+}

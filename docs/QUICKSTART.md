@@ -40,7 +40,23 @@ terminal key ([SECURITY.md](../SECURITY.md#credentials) says how). Scaleway
 cannot cap what a key spends (its documentation says usage cannot be blocked
 past a threshold), but you can set a **billing alert**.
 
-In the console's **IAM** section
+**Sovatela can make it for you.** In *Settings → Scaleway API key*, paste the
+key you have, open *Or let Sovatela make a key for the AI models only*, and
+type that key's Access Key ID (it starts with `SCW`; Scaleway shows it beside
+the secret). Then:
+- Sovatela asks before making the application, the policy and the key below;
+- it keeps the new key once that key reaches the models;
+- it asks again before deleting the key you pasted.
+
+The key it makes expires after a year, like the key you were advised to make.
+On that day chat says the key was refused: make a key as you did the first
+time, paste it, and run this again.
+
+The pasted key is never stored. Deleting it also stops anything else that
+uses it, such as the `scw` command, so keep it if something does. The
+dialog says which key it is.
+
+To do it yourself instead, in the console's **IAM** section
 ([console.scaleway.com/iam](https://console.scaleway.com/iam)):
 
 1. **Applications → Create application.** Call it *Sovatela*.
@@ -106,7 +122,7 @@ in the header walks through it again at any time.
 
 The app immediately makes a no-cost call to check the key works, and confirms
 with **Connected**, showing the last few characters of what was actually stored.
-The status dot beside "GLM · Scaleway" in the header turns green.
+The status dot beside "GLM-5.3 · Scaleway" in the header turns green.
 
 The key goes straight into your operating system's credential store — macOS
 Keychain, Windows Credential Manager, or the Linux Secret Service. It is never
@@ -188,7 +204,7 @@ world, and the address it asks for can contain words from your conversation.
 
 ## If something isn't working
 
-The status dot beside "GLM · Scaleway" in the header is the first thing to
+The status dot beside "GLM-5.3 · Scaleway" in the header is the first thing to
 check. Hover it for the exact message, or click it to re-check:
 
 | Dot | Meaning |

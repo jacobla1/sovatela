@@ -1,6 +1,6 @@
 # Technical and security specification
 
-Sovatela v1.10.8 · Companion to Product spec ·
+Sovatela v1.10.9 · Companion to Product spec ·
 UX spec · [Security policy](../SECURITY.md)
 
 Fuller engineering rationale is kept internally in `ENGINEERING_NOTES.md`, which
@@ -93,6 +93,7 @@ analytics.
 | `fetch_page` | **Any public host**, chosen by the model | Web search on, model decides to read a page |
 | `check_for_update` | `https://sovatela.eu/version.json` | *Settings → About*, on a press |
 | `update_pricing` | `raw.githubusercontent.com/jacobla1/sovatela/main/pricing/pricing.json` | *Settings → Usage*, on a press |
+| `make_models_only_key` | `https://api.scaleway.com/iam/v1alpha1/…` with the pasted key (`X-Auth-Token`), then `{scaleway}/models` with the new key | *Settings → Scaleway API key → Make a models-only key*, on a press, each change after a native confirmation (`src-tauri/src/iam.rs`) |
 
 `fetch_page` is the widest of these and the only one whose destination is not
 chosen by the user. `vetted_ip` refuses private and loopback addresses, pins
@@ -498,6 +499,7 @@ them refuse the whole conversation.
 | Web search | **Yes** | Configured provider |
 | Image generation | **Yes** | Configured provider |
 | Refresh price list | **Yes** | On demand only |
+| Make a models-only key | **Yes** | Scaleway's account API; on demand only |
 | Update check | — | Does not exist |
 | Terminal access: readiness check | **No** | Inspects the local machine only |
 | Terminal access: install | **Yes** | Fetches Claude Code's proxy via `uv`; afterwards `claude-glm` runs outside the app entirely |

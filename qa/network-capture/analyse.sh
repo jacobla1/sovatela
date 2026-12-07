@@ -28,6 +28,7 @@ grep -m2 '^# ' "$RAW" 2>/dev/null | sed 's/^# /  /' | expand -t 12
 # host|what it is — from the URLs in src-tauri/src
 EXPECTED=(
   "api.scaleway.ai|chat and vision (Scaleway, France)"
+  "api.scaleway.com|making a models-only key (Scaleway account API, on a press)"
   "sovatela.eu|update check"
   "raw.githubusercontent.com|published price list"
   "api.eu.bfl.ai|image generation (Black Forest Labs)"

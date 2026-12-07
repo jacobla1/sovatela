@@ -1,8 +1,52 @@
+<script module>
+  // What became of the pasted key, in words: `old_key` from
+  // make_models_only_key, a string or `{ not_deleted: { message } }`.
+  export function oldKeyNote(oldKey) {
+    switch (oldKey) {
+      case "deleted":
+        return "The key you pasted was deleted, and Scaleway no longer accepts it.";
+      case "kept":
+        return "The key you pasted is still in your Scaleway account. Sovatela doesn't keep it. Delete it on the API keys page if nothing else uses it.";
+      case "still_works":
+        return "A key was deleted, but the secret you pasted still works: the Access Key ID belonged to another key. Check the API keys page.";
+      case "unproven":
+        return "The key you pasted was deleted. Sovatela couldn't yet confirm that Scaleway has stopped accepting it.";
+      default: {
+        const why = oldKey?.not_deleted?.message;
+        return `Scaleway didn't delete the key you pasted${why ? ` (${why})` : ""}. Delete it on the API keys page if nothing else uses it.`;
+      }
+    }
+  }
+
+  // What became of the pasted IONOS token: `old_token` from
+  // make_pictures_only_token.
+  export function oldTokenNote(oldToken) {
+    switch (oldToken) {
+      case "deleted":
+        return "The token you pasted was deleted, and IONOS no longer accepts it.";
+      case "kept":
+        return "The token you pasted still works. Sovatela doesn't keep it. Delete it in IONOS's Token Manager if nothing else uses it.";
+      case "still_works":
+        return "IONOS said the token you pasted was deleted, but it still works. Check IONOS's Token Manager.";
+      case "unproven":
+        return "The token you pasted was deleted. Sovatela couldn't yet confirm that IONOS has stopped accepting it.";
+      case "no_id":
+        return "Sovatela couldn't tell which token you pasted, so it didn't delete it. Delete it in IONOS's Token Manager if nothing else uses it.";
+      default: {
+        const why = oldToken?.not_deleted?.message;
+        return `IONOS didn't delete the token you pasted${why ? ` (${why})` : ""}. Delete it in IONOS's Token Manager if nothing else uses it.`;
+      }
+    }
+  }
+</script>
+
 <script>
   import { untrack } from "svelte";
   import { invoke, Channel } from "@tauri-apps/api/core";
+  import { MODEL_NAME } from "./model.js";
   import { getVersion } from "@tauri-apps/api/app";
   import ScalewayKeySteps from "./ScalewayKeySteps.svelte";
+  import SyncSection from "./SyncSection.svelte";
     import { ask } from "@tauri-apps/plugin-dialog";
   import {
     fmtCost as fmtCostIn,
@@ -179,6 +223,7 @@
   let imageSectionEl = $state(null);
   let searchSectionEl = $state(null);
   let scalewaySectionEl = $state(null);
+  let syncSectionEl = $state(null);
   $effect(() => {
     const target =
       scrollTo === "image"
@@ -187,7 +232,9 @@
           ? searchSectionEl
           : scrollTo === "scaleway"
             ? scalewaySectionEl
-            : null;
+            : scrollTo === "sync"
+              ? syncSectionEl
+              : null;
     if (target) {
       requestAnimationFrame(() =>
         target.scrollIntoView({ behavior: scrollBehavior(), block: "start" }),
@@ -199,6 +246,13 @@
   let status = $state("idle"); // idle | checking | error
   let error = $state("");
   let hint = $state(null); // last few chars of the stored key, for display
+  // Making a models-only key from the pasted one (src-tauri/src/iam.rs). The
+  // pasted key goes to Rust once and is never stored; what comes back is the
+  // outcome only.
+  let accessKey = $state("");
+  let makeTerminalKey = $state(false);
+  let keySetup = $state("idle"); // idle | working
+  let keySetupResult = $state(null);
   // First-run only: hold on the setup screen long enough to say it worked.
   // Routing away the instant the key saves leaves the one hard part of setup
   // unacknowledged, and the user unsure whether anything happened.
@@ -285,12 +339,20 @@
     }
   }
 
-  let imageProvider = $state("ovh"); // "ovh" (SDXL) | "bfl" (FLUX) | "custom"
+  let imageProvider = $state("ionos"); // "ionos" (FLUX.2 klein) | "regolo" (Qwen-Image) | "bfl" (FLUX) | "ovh" (SDXL) | "custom"
   let bflKey = $state("");
   let bflKeySet = $state(false);
   let bflModel = $state("");
   let ovhKey = $state("");
   let ovhKeySet = $state(false);
+  let ionosKey = $state("");
+  let ionosKeySet = $state(false);
+  let regoloKey = $state("");
+  let regoloKeySet = $state(false);
+  // Making a pictures-only token from the pasted one (src-tauri/src/ionos_iam.rs).
+  let ionosEmail = $state("");
+  let ionosSetup = $state("idle"); // idle | working
+  let ionosSetupResult = $state(null);
   let imageUrl = $state(""); // custom OpenAI-images endpoint
   let imageToken = $state("");
   let imageTokenSet = $state(false);
@@ -307,6 +369,8 @@
           bfl_key: bflKey.trim(),
           bfl_model: bflModel.trim(),
           ovh_key: ovhKey.trim(),
+          ionos_key: ionosKey.trim(),
+          regolo_key: regoloKey.trim(),
           url: imageUrl.trim(),
           token: imageToken.trim(),
           model: imageModel.trim(),
@@ -314,9 +378,13 @@
       });
       if (bflKey.trim()) bflKeySet = true;
       if (ovhKey.trim()) ovhKeySet = true;
+      if (ionosKey.trim()) ionosKeySet = true;
+      if (regoloKey.trim()) regoloKeySet = true;
       if (imageToken.trim()) imageTokenSet = true;
       bflKey = "";
       ovhKey = "";
+      ionosKey = "";
+      regoloKey = "";
       imageToken = "";
       imageSaved = true;
       setTimeout(() => (imageSaved = false), 2000);
@@ -360,6 +428,18 @@
   // in deploy/claude-glm/README.md. Keep it attached if this section moves.
   let cgInstalling = $state(false);
   let cgLog = $state("");
+
+  // Settings → Sync. The backend's `sync_status` is the one answer to whether
+  // the section shows, as `claude_glm_status` is for terminal access; it says
+  // no until the sync engine is in the build.
+  let syncStatus = $state(null);
+  async function refreshSync() {
+    try {
+      syncStatus = await invoke("sync_status");
+    } catch (e) {
+      console.error("Could not read sync status:", e);
+    }
+  }
 
   async function refreshClaudeGlm() {
     try {
@@ -791,6 +871,8 @@
         else if (s.url && s.url.trim()) imageProvider = "custom";
         bflKeySet = !!s.bfl_key_set;
         ovhKeySet = !!s.ovh_key_set;
+        ionosKeySet = !!s.ionos_key_set;
+        regoloKeySet = !!s.regolo_key_set;
         imageTokenSet = !!s.token_set;
         if (s.bfl_model) bflModel = s.bfl_model;
         if (s.url) imageUrl = s.url;
@@ -812,6 +894,7 @@
     // earlier version is on disk even where the section itself is hidden.
     refreshClaudeGlm();
     refreshTerminalKey();
+    refreshSync();
     invoke("get_memory_settings")
       .then((s) => {
         if (!s) return;
@@ -869,6 +952,62 @@
     } catch (e) {
       status = "error";
       error = String(e);
+    }
+  }
+
+  async function makePicturesOnlyToken() {
+    const token = ionosKey.trim();
+    if (!token || !ionosEmail.trim()) return;
+    ionosSetup = "working";
+    ionosSetupResult = null;
+    try {
+      const result = await invoke("make_pictures_only_token", {
+        token,
+        email: ionosEmail.trim(),
+      });
+      ionosSetupResult = result;
+      if (result?.outcome === "made") {
+        ionosKey = "";
+        ionosKeySet = true;
+      }
+    } catch (e) {
+      ionosSetupResult = { outcome: "failed", message: String(e), leftovers: [] };
+    } finally {
+      ionosSetup = "idle";
+    }
+  }
+
+  async function makeModelsOnlyKey() {
+    const trimmed = key.trim();
+    if (!trimmed || !accessKey.trim()) return;
+    keySetup = "working";
+    keySetupResult = null;
+    error = "";
+    status = "idle";
+    try {
+      const result = await invoke("make_models_only_key", {
+        key: trimmed,
+        accessKey: accessKey.trim(),
+        terminal: makeTerminalKey,
+      });
+      keySetupResult = result;
+      if (result?.outcome === "made") {
+        key = "";
+        accessKey = "";
+        try {
+          hint = await invoke("get_key_hint");
+        } catch (e) {
+          console.error("Could not read key hint:", e);
+        }
+        if (result.terminal) refreshTerminalKey();
+        // In Settings the page stays, so the note about the old key is read;
+        // on first run the "Connected" card shows it.
+        if (!isSettings) connected = true;
+      }
+    } catch (e) {
+      keySetupResult = { outcome: "failed", message: String(e), leftovers: [] };
+    } finally {
+      keySetup = "idle";
     }
   }
 </script>
@@ -959,6 +1098,83 @@
       </button>
     {/if}
   </div>
+
+  <details class="instructions">
+    <summary>Or let Sovatela make a key for the AI models only</summary>
+    <p class="hint">
+      A key you made for <em>Myself</em> can do anything you can on Scaleway.
+      From it, Sovatela can make a key that can only call the AI models, keep
+      that one instead, and then delete the key you pasted. It asks before
+      each change to your account. Your pasted key is used only for this and
+      is never stored.
+    </p>
+    <label class="field">
+      <span>The same key's Access Key ID</span>
+      <input
+        placeholder="SCWXXXXXXXXXXXXXXXXX"
+        bind:value={accessKey}
+        autocomplete="off"
+        spellcheck="false"
+      />
+    </label>
+    <p class="hint">
+      Scaleway shows it beside the Secret Key, and on the API keys page. It
+      tells Sovatela which key to delete afterwards.
+    </p>
+    <label class="checkbox">
+      <input type="checkbox" bind:checked={makeTerminalKey} />
+      <span>Also make a separate key for the terminal (<code>claude-glm</code>)</span>
+    </label>
+    <div class="actions">
+      <button
+        class="primary"
+        onclick={makeModelsOnlyKey}
+        disabled={!key.trim() || !accessKey.trim() || keySetup === "working"}
+      >
+        {keySetup === "working" ? "Working with Scaleway…" : "Make a models-only key"}
+      </button>
+    </div>
+    {#if keySetup === "working"}
+      <p class="hint" role="status">
+        A new policy can take a minute or two to apply on Scaleway. Sovatela
+        waits for the new key to work before it keeps it.
+      </p>
+    {/if}
+  </details>
+  {@render keySetupNote()}
+{/snippet}
+
+{#snippet keySetupNote()}
+  {#if keySetupResult?.outcome === "failed"}
+    <div class="warn-text" role="alert">
+      <p>{keySetupResult.message}</p>
+      {#if keySetupResult.leftovers?.length}
+        <p>These could not be deleted again; remove them in Scaleway's console:</p>
+        <ul>
+          {#each keySetupResult.leftovers as left (left.id)}
+            <li>
+              {left.kind} <code>{left.id}</code>
+              <button class="link" onclick={() => open(left.console)}>Open →</button>
+            </li>
+          {/each}
+        </ul>
+      {/if}
+    </div>
+  {:else if keySetupResult?.outcome === "made"}
+    <p class="saved-note" role="status">
+      Sovatela now uses a key that can only call the AI models{keySetupResult.terminal
+        ? ", and the terminal has its own"
+        : ""}.
+    </p>
+    <p class={keySetupResult.old_key === "deleted" ? "hint" : "warn-text"}>
+      {oldKeyNote(keySetupResult.old_key)}
+      {#if keySetupResult.old_key !== "deleted"}
+        <button class="link" onclick={() => open("https://console.scaleway.com/iam/api-keys")}>
+          Open API keys →
+        </button>
+      {/if}
+    </p>
+  {/if}
 {/snippet}
 
 {#snippet memorySection()}
@@ -1278,14 +1494,24 @@
 
   <div class="provider-toggle">
     <label>
-      <input type="radio" name="image-provider" value="ovh"
-        checked={imageProvider === "ovh"} onchange={() => selectImageProvider("ovh")} />
-      OVHcloud — SDXL (recommended for sovereignty)
+      <input type="radio" name="image-provider" value="regolo"
+        checked={imageProvider === "regolo"} onchange={() => selectImageProvider("regolo")} />
+      Regolo — Qwen-Image (sovereign; open to everyone)
+    </label>
+    <label>
+      <input type="radio" name="image-provider" value="ionos"
+        checked={imageProvider === "ionos"} onchange={() => selectImageProvider("ionos")} />
+      IONOS — FLUX.2 [klein] (sovereign; businesses only)
     </label>
     <label>
       <input type="radio" name="image-provider" value="bfl"
         checked={imageProvider === "bfl"} onchange={() => selectImageProvider("bfl")} />
       Black Forest Labs — FLUX (best quality)
+    </label>
+    <label>
+      <input type="radio" name="image-provider" value="ovh"
+        checked={imageProvider === "ovh"} onchange={() => selectImageProvider("ovh")} />
+      OVHcloud — SDXL (retiring 10 February 2027)
     </label>
     <label>
       <input type="radio" name="image-provider" value="custom"
@@ -1295,23 +1521,243 @@
   </div>
 
   <div class="provider-detail">
-  {#if imageProvider === "ovh"}
+  {#if imageProvider === "ionos"}
     <p class="hint">
-      <strong>OVHcloud AI Endpoints</strong> runs <strong>Stable Diffusion XL</strong>
-      on OVHcloud's own <strong>French, EU-sovereign</strong> infrastructure
-      (Gravelines datacentre) — no server or Docker. This is the
-      <strong>most European</strong> hosted option: a French company, EU-hosted,
-      GDPR, with no US entity in the path. The trade-off is model quality — SDXL is
-      capable but older, and not as strong as FLUX at prompt adherence or text
-      inside images.
+      <strong>IONOS AI Model Hub</strong> runs <strong>FLUX.2 [klein] 4B</strong>,
+      Black Forest Labs' open model, on IONOS's own hardware in
+      <strong>Germany</strong>, with no server or Docker of yours. IONOS is a
+      German company, and says your prompts and pictures are handled only in its
+      German data centres, are never logged or used for training, and pass
+      through no sub-processors. FLUX.2 [klein] is a fast, compact model: clearly
+      better than SDXL, not as strong as Black Forest Labs' own FLUX.2 [pro].
+    </p>
+    <p class="hint">
+      <strong>For businesses only.</strong> IONOS Cloud sells only to companies:
+      setting up the account asks for a company name and its tax identification
+      number, such as a VAT number. Without a company, choose
+      <strong>Regolo</strong>, also run in Europe and open to everyone.
     </p>
     <details class="prose-more">
       <summary>Billing &amp; links</summary>
       <p class="hint">
-        Billed pay-as-you-go by <strong>compute time</strong>, not per image — so the
-        Usage &amp; cost panel shows only a <strong>rough estimate</strong> for OVHcloud
-        (it publishes no per-image price); check your OVHcloud invoice for the real
-        figure.
+        About <strong>€0.013 a picture</strong> (1024 × 1024), billed by IONOS each
+        month; there is no free allowance.
+        <button class="link" onclick={() => open("https://cloud.ionos.com/managed/ai-model-hub")}>
+          IONOS AI Model Hub →
+        </button>
+        <button class="link" onclick={() => open("https://docs.ionos.com/cloud/ai/ai-model-hub/governance-and-compliance/data-handling")}>
+          How IONOS handles your data →
+        </button>
+      </p>
+    </details>
+    <ol class="setup-steps">
+      <li class="setup-step">
+        <div>
+          <h2>Create an IONOS Cloud account</h2>
+          <p>
+            Choose your country, enter an email address and a password, and
+            confirm the email IONOS sends. IONOS Cloud is sold only to
+            businesses: the form asks for a business email address.
+          </p>
+          <button class="link" onclick={() => open("https://cloud.ionos.com/compute/sign-up")}>
+            Open the IONOS sign-up →
+          </button>
+        </div>
+      </li>
+      <li class="setup-step">
+        <div>
+          <h2>Unlock the full version</h2>
+          <p>
+            Log in to the <strong>Data Center Designer</strong> and click
+            <strong>Unlock full version</strong>: a company name and its tax
+            identification number, an address and a phone number, then a card or
+            SEPA direct debit. IONOS checks the
+            details by hand, which can take up to 24 hours.
+          </p>
+          <button class="link" onclick={() => open("https://dcd.ionos.com/")}>
+            Open the Data Center Designer →
+          </button>
+        </div>
+      </li>
+      <li class="setup-step">
+        <div>
+          <h2>Generate a token</h2>
+          <p>
+            In the Data Center Designer: <strong>AI → AI Model Hub → Get
+            started → Generate an authentication token</strong>. Choose the
+            longest lifetime, <strong>365 days</strong>, and copy the token: it is
+            shown only once.
+          </p>
+        </div>
+      </li>
+      <li class="setup-step">
+        <div>
+          <h2>Paste it here</h2>
+          <label class="field">
+            <span>IONOS token</span>
+            <input type="password"
+              placeholder={ionosKeySet ? "•••••• saved — paste a new token to replace" : "eyJ…"}
+              bind:value={ionosKey} autocomplete="off" spellcheck="false" />
+          </label>
+        </div>
+      </li>
+    </ol>
+    <details class="prose-more">
+      <summary>Safer: a token that can only make pictures</summary>
+      <p class="hint">
+        A token made by the account's owner can manage everything in the IONOS
+        account, including servers that cost money. From it, Sovatela can make a
+        token that can only use the AI Model Hub: a group allowed only that, a
+        user in the group, and a token for that user. It asks before each change
+        to your account, then offers to delete the token you pasted. The pasted
+        token is used only for this and is never stored.
+      </p>
+      <label class="field">
+        <span>An email address for the new IONOS user</span>
+        <input type="email" placeholder="you+sovatela@example.com"
+          bind:value={ionosEmail} autocomplete="off" spellcheck="false" />
+      </label>
+      <p class="hint">
+        IONOS needs an address no other IONOS user has. Your own with
+        <code>+sovatela</code> before the @ usually works. Nobody signs in as
+        this user: Sovatela gives it a long random password, uses it once to
+        get the token, and forgets it.
+      </p>
+      <div class="actions">
+        <button class="primary" onclick={makePicturesOnlyToken}
+          disabled={!ionosKey.trim() || !ionosEmail.trim() || ionosSetup === "working"}>
+          {ionosSetup === "working" ? "Working with IONOS…" : "Make a pictures-only token"}
+        </button>
+      </div>
+      {#if !ionosKey.trim()}
+        <p class="hint">Paste the token you generated in step 3 above first.</p>
+      {/if}
+      {#if ionosSetup === "working"}
+        <p class="hint" role="status">
+          A new user can take a minute or two to work on IONOS. Sovatela waits
+          for the new token to reach the AI Model Hub before it keeps it.
+        </p>
+      {/if}
+      {#if ionosSetupResult?.outcome === "failed"}
+        <div class="warn-text" role="alert">
+          <p>{ionosSetupResult.message}</p>
+          {#if ionosSetupResult.leftovers?.length}
+            <p>These could not be deleted again; remove them under Management → Users &amp; Groups:</p>
+            <ul>
+              {#each ionosSetupResult.leftovers as left (left.id)}
+                <li>
+                  {left.kind} <code>{left.id}</code>
+                  <button class="link" onclick={() => open(left.console)}>Open →</button>
+                </li>
+              {/each}
+            </ul>
+          {/if}
+        </div>
+      {:else if ionosSetupResult?.outcome === "made"}
+        <p class="saved-note" role="status">
+          Sovatela now uses a token that can only use the AI Model Hub. It
+          works until {ionosSetupResult.expires_on}; after that, generate a
+          token as in step 3, paste it, and run this again.
+        </p>
+        <p class={ionosSetupResult.old_token === "deleted" ? "hint" : "warn-text"}>
+          {oldTokenNote(ionosSetupResult.old_token)}
+          {#if ionosSetupResult.old_token !== "deleted"}
+            <button class="link" onclick={() => open("https://dcd.ionos.com/")}>
+              Open the Data Center Designer →
+            </button>
+          {/if}
+        </p>
+      {:else if ionosSetupResult?.outcome === "cancelled"}
+        <p class="hint">Nothing was changed.</p>
+      {/if}
+      <p class="hint">
+        Or by hand: <strong>Management → Users &amp; Groups → Groups → +
+        Create</strong>, tick only <strong>Access and manage AI Model
+        Hub</strong>; then <strong>Users → + Create</strong>, and add the new user
+        to that group. Log in as that user and generate the token there.
+      </p>
+    </details>
+  {:else if imageProvider === "regolo"}
+    <p class="hint">
+      <strong>Regolo</strong> runs <strong>Qwen-Image</strong>, Alibaba's open
+      picture model, in European data centres, with no server or Docker of
+      yours. Regolo belongs to <strong>Seeweb</strong>, an Italian hosting
+      company, and says it keeps no prompts or pictures, uses nothing for
+      training, and that your data never leaves Europe. Qwen-Image is a large
+      model and is especially good at lettering in pictures. As with GLM, the
+      model comes from China; your prompts stay with a European company.
+    </p>
+    <p class="hint">
+      <strong>Open to everyone:</strong> unlike IONOS, Regolo sells to private
+      people as well as companies, and there is a 30-day free trial with no card.
+    </p>
+    <details class="prose-more">
+      <summary>Billing &amp; links</summary>
+      <p class="hint">
+        Regolo prices pictures by the pixel: about <strong>€0.016 a
+        picture</strong> at 1024 × 1024, pay as you go, plus VAT in Italy only.
+        Pictures are not part of Regolo's monthly plans.
+        <button class="link" onclick={() => open("https://regolo.ai/pricing/")}>
+          Regolo prices →
+        </button>
+        <button class="link" onclick={() => open("https://regolo.ai/zero-data-retention/")}>
+          How Regolo handles your data →
+        </button>
+      </p>
+    </details>
+    <ol class="setup-steps">
+      <li class="setup-step">
+        <div>
+          <h2>Create a Regolo account</h2>
+          <p>
+            Click <strong>Sign Up</strong>, fill in the form and confirm the
+            email Regolo sends. The free trial needs no card.
+          </p>
+          <button class="link" onclick={() => open("https://dashboard.regolo.ai/")}>
+            Open the Regolo dashboard →
+          </button>
+        </div>
+      </li>
+      <li class="setup-step">
+        <div>
+          <h2>Make a key for pictures only</h2>
+          <p>
+            In the dashboard: <strong>Virtual Keys → Create New Key</strong>. Name
+            it, choose <strong>Specific models</strong> and tick only
+            <strong>Qwen-Image</strong>, so the key can make pictures and nothing
+            else, then <strong>Generate</strong>. Copy the key: it is shown only
+            once. You can also give the key a spending limit: open its settings
+            and click <strong>Edit</strong>.
+          </p>
+        </div>
+      </li>
+      <li class="setup-step">
+        <div>
+          <h2>Paste it here</h2>
+          <label class="field">
+            <span>Regolo key</span>
+            <input type="password"
+              placeholder={regoloKeySet ? "•••••• saved — paste a new key to replace" : "paste your Regolo key"}
+              bind:value={regoloKey} autocomplete="off" spellcheck="false" />
+          </label>
+        </div>
+      </li>
+    </ol>
+  {:else if imageProvider === "ovh"}
+    <p class="hint">
+      <strong>OVHcloud AI Endpoints</strong> runs <strong>Stable Diffusion XL</strong>
+      on OVHcloud's own <strong>French, EU-sovereign</strong> infrastructure
+      (Gravelines datacentre) — no server or Docker. OVHcloud is retiring this
+      model on <strong>10 February 2027</strong>, and its catalog lists no other
+      picture model; after that date pictures from OVHcloud stop. IONOS and
+      Regolo, above, are the European choices that replace it.
+    </p>
+    <details class="prose-more">
+      <summary>Billing &amp; links</summary>
+      <p class="hint">
+        OVHcloud's catalog lists SDXL as <strong>free</strong>, and says it is being
+        retired on <strong>10 February 2027</strong>. The Usage &amp; cost panel follows
+        the catalog; check your OVHcloud invoice for the real figure.
         <button class="link" onclick={() => open("https://www.ovhcloud.com/en/public-cloud/ai-endpoints/")}>
           OVHcloud AI Endpoints →
         </button>
@@ -1372,7 +1818,7 @@
         Scaleway is. Also note BFL's terms let them
         <strong>use your prompts and generated images to train and improve their
         models</strong> by default. If sovereignty or privacy matter here, prefer
-        OVHcloud above, or the <strong>Custom endpoint</strong> option (a self-hosted
+        IONOS above, or the <strong>Custom endpoint</strong> option (a self-hosted
         FLUX on an EU GPU).
         <button class="link" onclick={() => open("https://bfl.ai/legal/privacy-policy")}>
           BFL privacy policy →
@@ -1608,7 +2054,7 @@
 
 {#snippet terminalSection()}
   <p class="hint">
-    Use GLM <strong>from your terminal</strong>. This sets up
+    Use {MODEL_NAME} <strong>from your terminal</strong>. This sets up
     <code>claude-glm</code>, which runs <strong>Claude Code</strong> against
     Scaleway through a small local proxy — while your normal <code>claude</code>
     command keeps using Anthropic models. It reads the Scaleway key you saved
@@ -1793,7 +2239,7 @@
       {#if cgStatus.launcher_model_outdated}
         <p class="warn-text prose">
           This setup still asks Scaleway for <code>glm-5.2</code>, which Scaleway
-          stops serving on 16 November 2026. Run setup again to move it to
+          retired on 16 November 2026. Run setup again to move it to
           <code>glm-5.3</code>; nothing else about it changes.
         </p>
       {/if}
@@ -1968,7 +2414,7 @@
           <td class="num">{fmtCost(usageView.ai.cost)}</td>
         </tr>
         <tr>
-          <td><strong>Image generation</strong><br /><span class="usage-sub">OVHcloud / Black Forest Labs</span></td>
+          <td><strong>Image generation</strong><br /><span class="usage-sub">Regolo / IONOS / Black Forest Labs / OVHcloud</span></td>
           <td>
             {fmtNum(usageView.image.images)} images
             {#if breakdown(usageView.image_by_provider, IMG_PROVIDER_NAMES)}
@@ -1995,8 +2441,8 @@
 
     <p class="hint">
       Cost estimates cover the paid providers this app connects to —
-      <strong>Scaleway</strong> (chat), <strong>OVHcloud</strong> and
-      <strong>Black Forest Labs</strong> (images), and <strong>Linkup</strong> or
+      <strong>Scaleway</strong> (chat), <strong>Regolo</strong>, <strong>IONOS</strong>, <strong>Black Forest
+      Labs</strong> and <strong>OVHcloud</strong> (images), and <strong>Linkup</strong> or
       <strong>Qwant Staan</strong> (search). A self-hosted SearXNG or a custom
       image endpoint isn't priced: its usage is still counted, but shown as free.
       <strong>OVHcloud is a rough estimate</strong> — {usage.pricing.free?.ovh}.
@@ -2062,6 +2508,8 @@
       providers at a dated rate{/if}. <em>Check for updated prices</em> pulls the
       latest dated list and applies it going forward. Sources:
       {#if usage.pricing.sources?.scaleway}<button class="link" onclick={() => open(usage.pricing.sources.scaleway)}>Scaleway</button>{/if}
+      {#if usage.pricing.sources?.ionos}· <button class="link" onclick={() => open(usage.pricing.sources.ionos)}>IONOS</button>{/if}
+      {#if usage.pricing.sources?.regolo}· <button class="link" onclick={() => open(usage.pricing.sources.regolo)}>Regolo</button>{/if}
       {#if usage.pricing.sources?.bfl}· <button class="link" onclick={() => open(usage.pricing.sources.bfl)}>Black Forest Labs</button>{/if}
       {#if usage.pricing.sources?.linkup}· <button class="link" onclick={() => open(usage.pricing.sources.linkup)}>Linkup</button>{/if}
       {#if usage.pricing.sources?.staan}· <button class="link" onclick={() => open(usage.pricing.sources.staan)}>Staan</button>{/if}
@@ -2287,6 +2735,14 @@
     <button class="danger" onclick={deleteAllData}>Delete all chats, projects &amp; memory…</button>
     {#if wiped}<span class="saved-note">Deleted ✓</span>{/if}
   </div>
+  {#if syncStatus?.on}
+    <!-- Owner's decision, 2026-11-19: deleting everything also stops sync on
+         this device, as Stop syncing does, and the other devices keep theirs. -->
+    <p class="hint">
+      Sync is on, so this also stops syncing on this Mac and removes its part of
+      the sync folder. Your other devices keep their copies.
+    </p>
+  {/if}
   {#if wipeError}
     <p class="warn-text" role="alert">{wipeError}</p>
   {/if}
@@ -2543,6 +2999,15 @@
           <div class="section-body">{@render historySection()}</div>
         </details>
 
+        {#if syncStatus?.available}
+          <details class="section" open={scrollTo === "sync"} bind:this={syncSectionEl}>
+            <summary>Sync with your iPhone</summary>
+            <div class="section-body">
+              <SyncSection status={syncStatus} recording={saveHistory} onChanged={refreshSync} />
+            </div>
+          </details>
+        {/if}
+
         <details class="section">
           <summary>Privacy &amp; data</summary>
           <div class="section-body">{@render privacySection()}</div>
@@ -2565,7 +3030,7 @@
         <h2 class="settings-group-label" id="set-advanced">Advanced</h2>
         <div class="settings-group-body">
           <details class="section">
-            <summary>Terminal access (Claude Code + GLM)</summary>
+            <summary>Terminal access (Claude Code + {MODEL_NAME})</summary>
             <div class="section-body">{@render terminalSection()}</div>
           </details>
         </div>
@@ -2590,10 +3055,10 @@
          Everything below that only makes sense before connecting is dropped. -->
     <p class="lead">
       {#if connected}
-        That's the setup done. <strong>GLM</strong> is hosted in Europe on
+        That's the setup done. <strong>{MODEL_NAME}</strong> is hosted in Europe on
         Scaleway, and you're paying them directly for what you use.
       {:else}
-        Chat with <strong>GLM</strong>, hosted in Europe on Scaleway. You bring
+        Chat with <strong>{MODEL_NAME}</strong>, hosted in Europe on Scaleway. You bring
         your own key — three steps, once, and it's done.
       {/if}
     </p>
@@ -2604,6 +3069,7 @@
           Your key is saved in {store} on this computer. Nothing else is needed —
           web search and image generation are optional and can wait.
         </p>
+        {@render keySetupNote()}
         <div class="actions">
           <button class="primary" onclick={() => onSaved?.()}>Start chatting →</button>
         </div>
@@ -2614,7 +3080,7 @@
     {#if connected}
       <p class="pricing-note">
         <button class="link" onclick={() => open("https://www.scaleway.com/en/pricing/model-as-a-service/")}>
-          See GLM pricing →
+          See {MODEL_NAME} pricing →
         </button>
       </p>
     {:else}
@@ -2623,7 +3089,7 @@
         artifacts. Web search and image generation are optional add-ons you can
         connect later. You pay Scaleway directly for what you use.
         <button class="link" onclick={() => open("https://www.scaleway.com/en/pricing/model-as-a-service/")}>
-          See GLM pricing →
+          See {MODEL_NAME} pricing →
         </button>
       </p>
       <p class="skip-row">

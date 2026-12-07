@@ -78,6 +78,7 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({ ask: vi.fn().mockResolvedValue(tru
 import { readFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 import Chat from "../src/lib/Chat.svelte";
+import { MODEL_NAME } from "../src/lib/model.js";
 
 const repo = resolve(import.meta.dirname, "..");
 const read = (f) => readFileSync(join(repo, f), "utf8");
@@ -296,7 +297,7 @@ describe("a document read from a picture says so", () => {
     };
     await waitFor(() => checkBadge(document.querySelector(".att-ocr-missing")));
 
-    const box = screen.getByLabelText("Message GLM");
+    const box = screen.getByLabelText(`Message ${MODEL_NAME}`);
     await fireEvent.input(box, { target: { value: "Review this scan" } });
     await fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => checkBadge(document.querySelector(".thread .att-ocr-missing")));
@@ -356,7 +357,7 @@ describe("a document read from a picture says so", () => {
       expect(screen.queryByText("OCR", { exact: true })).toBeNull();
     };
     await waitFor(check);
-    const box = screen.getByLabelText("Message GLM");
+    const box = screen.getByLabelText(`Message ${MODEL_NAME}`);
     await fireEvent.input(box, { target: { value: "Review this mixed PDF" } });
     await fireEvent.keyDown(box, { key: "Enter" });
     await waitFor(() => {

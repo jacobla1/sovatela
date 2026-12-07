@@ -1,0 +1,136 @@
+{
+  "about": "Sync format 1, shared by src-tauri/src/sync/crypto.rs and ios/Sovatela/Core/SyncCrypto.swift. Test keys only, never used for anything real. Regenerate with: cargo test --manifest-path src-tauri/Cargo.toml write_vectors -- --ignored",
+  "check_value": "2c4219962e47330623ff8af1dab4262a1a3faf01a2dc6cf7b81366db89a2219a",
+  "device_keys": [
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "key": "dc97a8bc924740b0b35e10f9cf2a4d8ad0cb61aac1ad2ed2abad7d42bd3d5b14"
+    },
+    {
+      "device_id": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "key": "5e52afd33ea753d770ebf86d9a9fa9daf9b890fb170540ce96a6b43edd775b34"
+    }
+  ],
+  "file_names": [
+    {
+      "id": "0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10",
+      "name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "space": "o"
+    },
+    {
+      "id": "personal-context",
+      "name": "4cdaa8a1bd95fbe1efd7864ea7e2a7aee6c5c497c7b7d02230946f7bea6799b2.sv",
+      "space": "o"
+    },
+    {
+      "id": "sha256-9b74c9897bac770ffc029102a200c5de",
+      "name": "eddb90d41c5985130d7867b5d1ff0a65e30a434b94d659d22a317316916c9b0e.sv",
+      "space": "a"
+    }
+  ],
+  "format": 1,
+  "group_id": "3f2a9c1e-test-group",
+  "group_key": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+  "must_not_open": [
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "refused",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5356533101010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301561",
+      "why": "one bit of the tag changed"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "refused",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5356533101010101010101010101010158578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560",
+      "why": "one bit of the ciphertext changed"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "refused",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5356533100010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560",
+      "why": "one bit of the nonce changed"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "refused",
+      "file_name": "4cdaa8a1bd95fbe1efd7864ea7e2a7aee6c5c497c7b7d02230946f7bea6799b2.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5356533101010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560",
+      "why": "moved to another file name"
+    },
+    {
+      "device_id": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "error": "refused",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5356533101010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560",
+      "why": "moved to another device's folder"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "refused",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "another-group",
+      "sealed": "5356533101010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560",
+      "why": "claimed for another group"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "refused",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "53565331010101010101010101010101e92ff7beaf28a60ce41ac4de2aa084f8b54aab6ad93af349fc05f0947660772d2c227f72638baf2fd5697bd28d099e87b5aa50c94a0b50b1d2c54d82208d2c41e3bc021a4d5953e7f509bb18382ef0cec26eda9775c41d56f9d665226ca0493d32e17061a89ca2ac590e97b954dafbf87bca5db128a7a956c58e2a9a98",
+      "why": "sealed under another group's key"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "not_sealed",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5256533101010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560",
+      "why": "the magic changed"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "error": "too_short",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "group_id": "3f2a9c1e-test-group",
+      "sealed": "5356533101010101010101010101010159578673e835c906bde28e9f9ed3f2",
+      "why": "cut shorter than magic, nonce and tag"
+    }
+  ],
+  "other_group_key": "a0a1a2a3a4a5a6a7a8a9aaabacadaeafb0b1b2b3b4b5b6b7b8b9babbbcbdbebf",
+  "sealed": [
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "nonce": "010101010101010101010101",
+      "plaintext": "{\"kind\":\"conversation\",\"id\":\"0f8e2d6c-1b3a-4e5f-9a7b-6c5d4e3f2a10\",\"title\":\"Middag på fredag\",\"messages\":[]}",
+      "sealed": "5356533101010101010101010101010159578673e835c906bde28e9f9ed3f24275dd4be487b3c886f4c8e4290651fb1e66c58ec12b198753856746df49e19cae706b3a901c3d8be0e52f623226d078586fa8f834df368a42f47ba172379187c41a0bb98ebdfe4fc66408fffa4f78eca38ae4272c63f4d1d12f142c0c7a0a631e49132b6971559ae09e31301560"
+    },
+    {
+      "device_id": "c2a9e6b4-5d3f-4a7c-8e1b-9f0d2c6a4b17",
+      "file_name": "52d654bb3574022b791b2da3d598e4c1e3ba90c6a55cefc7f8ace2f6b85e8232.sv",
+      "nonce": "020202020202020202020202",
+      "plaintext": "Skrevet på iPhone: æøå ÆØÅ — 🍷",
+      "sealed": "535653310202020202020202020202024473d1ceb451f102f158cd2218d5175dbb8b3ca52901d139beba78c88ac28af87860b9d9f0929ffdcb0f65b8f8fd179abeb51bd5e179a7d32a6d"
+    },
+    {
+      "device_id": "7d1f2c4a-0b5e-4c8e-9a1d-3f6b2e8c9d01",
+      "file_name": "empty.sv",
+      "nonce": "030303030303030303030303",
+      "plaintext": "",
+      "sealed": "53565331030303030303030303030303bce8d3b1c17224437f7255b8538b6301"
+    }
+  ],
+  "subkeys": {
+    "name": "0667ee3bed7ce320be03e0b45bd22691ccca91094f5519f516ad48873203e022",
+    "seal": "4ce9f47f8110fb2447d397ef528f04f949832bf3560080a150793221b33194c9"
+  }
+}

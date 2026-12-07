@@ -219,7 +219,7 @@ fn download_question(names: &[String]) -> String {
 }
 
 #[cfg(target_os = "macos")]
-fn start_download(path: &Path) -> Result<(), String> {
+pub(crate) fn start_download(path: &Path) -> Result<(), String> {
     use objc2_foundation::{NSFileManager, NSString, NSURL};
     let path = path
         .to_str()
@@ -232,7 +232,7 @@ fn start_download(path: &Path) -> Result<(), String> {
 
 /// Unreachable: no file is a placeholder off macOS.
 #[cfg(not(target_os = "macos"))]
-fn start_download(_path: &Path) -> Result<(), String> {
+pub(crate) fn start_download(_path: &Path) -> Result<(), String> {
     Err("downloading from the cloud is only supported on macOS".into())
 }
 

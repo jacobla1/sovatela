@@ -146,7 +146,7 @@ to be no reply.
 
 This is an independent project, **not affiliated with, sponsored by, or endorsed
 by** Z.ai, Scaleway, Anthropic, Qwant, Black Forest Labs, Linkup, Mistral,
-OVHcloud, or anyone else named. All names and marks belong to their owners and
+OVHcloud, IONOS, Regolo (Seeweb), Alibaba (Qwen), or anyone else named. All names and marks belong to their owners and
 are used descriptively, to say what the software connects to.
 
 The `claude-glm` integration is unofficial; Anthropic's documentation states it

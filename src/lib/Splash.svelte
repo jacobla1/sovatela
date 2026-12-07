@@ -17,6 +17,7 @@
   // alt is empty rather than a duplicate a screen reader would read twice.
   import createAccountArt from "../assets/steps/createAccount.webp";
   import genKeyArt from "../assets/steps/genKey.webp";
+  import { MODEL_NAME } from "./model.js";
   import pasteKeyArt from "../assets/steps/pasteKey.webp";
   import chatArt from "../assets/steps/chat.webp";
 
@@ -51,7 +52,7 @@
   <h1>Welcome to Sovatela</h1>
   <p class="splash-lead">
     An app for <strong>AI chat</strong> — private, and yours. It runs
-    <strong>GLM</strong> in Europe, on a key that stays on your computer.
+    <strong>{MODEL_NAME}</strong> in Europe, on a key that stays on your computer.
     Four steps, once.
   </p>
 

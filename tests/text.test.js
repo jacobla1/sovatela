@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanText, hasVisibleText, parseParts, renderMd } from "../src/lib/text.js";
+import { cleanText, hasVisibleText, parseParts, renderMd, unfinishedArtifact } from "../src/lib/text.js";
 
 describe("cleanText", () => {
   it("strips closed think blocks", () => {
@@ -310,5 +310,33 @@ describe("links say where they go", () => {
     const html = renderMd('<a href="/relative" title="spoof">x</a>');
     const a = new DOMParser().parseFromString(html, "text/html").querySelector("a");
     expect(a?.getAttribute("title") ?? null).toBeNull();
+  });
+});
+
+describe("unfinishedArtifact", () => {
+  it("takes the app's closing warning out of the open fence as the reason", () => {
+    const parts = parseParts(
+      "Here:\n\n```html\n<p>half a page\n\n⚠️ The reply hit its length limit and stops here.",
+    );
+    const last = parts[parts.length - 1];
+    expect(last.pending).toBe(true);
+    expect(unfinishedArtifact(last.code)).toEqual({
+      code: "<p>half a page",
+      why: "The reply hit its length limit and stops here.",
+    });
+  });
+
+  it("reads the search loop's length note and a stop", () => {
+    expect(
+      unfinishedArtifact("<svg>\n\n_(Answer cut off at the length limit — ask me to continue.)_"),
+    ).toEqual({ code: "<svg>", why: "Answer cut off at the length limit — ask me to continue." });
+    expect(unfinishedArtifact("<div>\n\n⏹ Stopped.")).toEqual({ code: "<div>", why: "Stopped." });
+  });
+
+  it("says the reply ended when there is no closing line", () => {
+    expect(unfinishedArtifact("<svg><circle")).toEqual({
+      code: "<svg><circle",
+      why: "The reply ended before this was finished.",
+    });
   });
 });

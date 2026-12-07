@@ -1,8 +1,10 @@
 <script>
   import { untrack } from "svelte";
   import { knownProjectId } from "./projects.js";
+  import { MODEL_NAME } from "./model.js";
   import { invoke, Channel } from "@tauri-apps/api/core";
-    import { cleanText, hasVisibleText, parseParts, renderMd, stepsOf } from "./text.js";
+  import { listen } from "@tauri-apps/api/event";
+    import { cleanText, hasVisibleText, parseParts, renderMd, stepsOf, unfinishedArtifact } from "./text.js";
   import Artifact from "./Artifact.svelte";
   import Icon from "./Icon.svelte";
   import History from "./History.svelte";
@@ -140,7 +142,7 @@
     quickMode = !!t.quickMode;
   }
   let imageConfigured = $state(false);
-  let imageProvider = $state(""); // "ovh" | "bfl" | "custom" — set from settings
+  let imageProvider = $state(""); // "ionos" | "regolo" | "bfl" | "ovh" | "custom" — set from settings
   let bflModel = $state(""); // which FLUX model, which decides what a reference does
   let searchConfigured = $state(false);
   let activeIndex = $state(null); // index into `artifacts` shown in the panel (null = closed)
@@ -191,7 +193,7 @@
       // resolved to Black Forest Labs here and to OVHcloud in Rust, and every
       // non-custom provider was tested for a BFL key — so an OVHcloud-only
       // setup, the one this app recommends, was reported as not configured.
-      const provider = s.provider_resolved || s.provider || "ovh";
+      const provider = s.provider_resolved || s.provider || "ionos";
       imageConfigured = !!s.configured;
       // Only FLUX generates from a picture you supply, so the composer only
       // offers a reference image when FLUX is the configured provider — and
@@ -271,6 +273,52 @@
     }
   }
   refreshProjects();
+
+  // Sync (src-tauri/src/sync/engine.rs) holds back a newer version of a chat
+  // this window holds in memory: the one on screen, and any still answering.
+  // Its next save would otherwise write over what arrived, unseen.
+  $effect(() => {
+    const ids = [conversationId, ...Object.keys(runningIds)];
+    invoke("sync_viewing", { ids }).catch(() => {});
+  });
+  // Sync's problem, shown above the chat rather than only in Settings → Sync.
+  // A problem there used to be the only sign: sync could stop for an hour (a
+  // rebuilt app waiting for Keychain consent) with nothing on screen. Read
+  // once when the window opens, then kept current by the backend's
+  // `sync-problem` event, which also clears it when a round succeeds. A
+  // dismissed problem stays hidden until its wording changes.
+  let syncProblem = $state(null);
+  let syncProblemDismissed = $state(null);
+  $effect(() => {
+    invoke("sync_status")
+      .then((s) => (syncProblem = s?.on ? s.problem || null : null))
+      .catch(() => {});
+    let stop = null;
+    let gone = false;
+    listen("sync-problem", (e) => (syncProblem = e.payload || null))
+      .then((unlisten) => (gone ? unlisten() : (stop = unlisten)))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  });
+
+  // A sync round changed chats or projects on this Mac: the lists follow.
+  $effect(() => {
+    let stop = null;
+    let gone = false;
+    listen("sync-applied", () => {
+      refreshHistory();
+      refreshProjects();
+    })
+      .then((unlisten) => (gone ? unlisten() : (stop = unlisten)))
+      .catch(() => {});
+    return () => {
+      gone = true;
+      stop?.();
+    };
+  });
 
   // The check above runs when a conversation is opened, which is when a stale
   // id actually arrives. This handles the other moment: the list itself
@@ -2077,7 +2125,7 @@
         <!-- Wrapped so it can truncate. As a bare text node in a flex row it
              could not, so at a narrow window it ran straight through the
              buttons on the other side of the header. -->
-        <span class="title-label">GLM · Scaleway</span>
+        <span class="title-label">{MODEL_NAME} · Scaleway</span>
       </div>
     </div>
     <div class="header-actions">
@@ -2147,6 +2195,14 @@
     </div>
   {/if}
 
+  {#if syncProblem && syncProblem !== syncProblemDismissed}
+    <div class="notice-bar sync-problem-bar" role="alert">
+      <div class="notice-text"><strong>Sync isn't working.</strong> {syncProblem}</div>
+      <button class="ghost" onclick={() => onOpenSettings("sync")}>Sync settings</button>
+      <button class="ghost" onclick={() => (syncProblemDismissed = syncProblem)}>Dismiss</button>
+    </div>
+  {/if}
+
   {#if notice}
     {#key notice.id}
       <div class="notice-bar" role="alert">
@@ -2195,7 +2251,7 @@
     {/if}
     {#if messages.length === 0}
       <div class="empty-state">
-        <div class="empty-title">Ask GLM anything</div>
+        <div class="empty-title">Ask {MODEL_NAME} anything</div>
         <div class="empty-sub">Start a conversation, or attach files to get going.</div>
         <div class="empty-chips">
           {#each SUGGESTIONS as s}
@@ -2329,8 +2385,20 @@
           {#if m.text}
             {#if m.role === "assistant"}
               {#each parseParts(m.text) as part, i (i)}
-                {#if part.type === "artifact" && part.pending}
+                {#if part.type === "artifact" && part.pending && sending && mi === messages.length - 1}
                   <div class="artifact-chip pending">◆ Building {titleFor(part)}…</div>
+                {:else if part.type === "artifact" && part.pending}
+                  <!-- The reply is over and the fence never closed (length
+                       limit, stop, error): it will never be built. Say why,
+                       and offer the source as text; never run half a page. -->
+                  {@const u = unfinishedArtifact(part.code)}
+                  <div class="artifact-chip pending unfinished" role="note">
+                    ◆ {titleFor(part)} · unfinished, not run. {u.why}
+                  </div>
+                  <details class="artifact-unfinished">
+                    <summary>Show what was written</summary>
+                    <pre>{u.code}</pre>
+                  </details>
                 {:else if part.type === "artifact"}
                   <!-- Pressing this runs code the model wrote, in a frame with
                        no network loads, no storage and no way back into the
@@ -2545,12 +2613,12 @@
     <div class="composer-input">
       <textarea
         bind:this={inputEl}
-        aria-label={imageMode ? "Describe an image to generate" : "Message GLM"}
+        aria-label={imageMode ? "Describe an image to generate" : `Message ${MODEL_NAME}`}
         placeholder={imageMode
           ? stagedImages.length
             ? "Describe the image to make from it…"
             : "Describe an image to generate…"
-          : "Message GLM…   (Enter to send · Shift+Enter for newline)"}
+          : `Message ${MODEL_NAME}…   (Enter to send · Shift+Enter for newline)`}
         bind:value={input}
         onkeydown={onKeydown}
         onpaste={onPaste}
