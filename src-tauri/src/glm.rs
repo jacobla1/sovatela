@@ -86,6 +86,11 @@ pub struct CompletionOptions {
     /// reasoning costs accuracy on anything that needs computing, so this is
     /// only ever set from an explicit user opt-in.
     pub reasoning_effort: Option<String>,
+    /// `chat_template_kwargs`, passed through when set. This is how a model on
+    /// this computer is told not to think (`{"enable_thinking": false}`):
+    /// llama.cpp's server and others take it, where `reasoning_effort` is
+    /// ignored. Never set for Scaleway, which ignores it (see above).
+    pub chat_template_kwargs: Option<serde_json::Value>,
 }
 
 impl Default for CompletionOptions {
@@ -96,6 +101,7 @@ impl Default for CompletionOptions {
             max_tokens: DEFAULT_MAX_TOKENS,
             stream: true,
             reasoning_effort: None,
+            chat_template_kwargs: None,
         }
     }
 }
@@ -235,16 +241,19 @@ pub async fn post_completion(
     endpoint: &str,
     body: &serde_json::Value,
 ) -> Result<reqwest::Response, CompletionError> {
-    client
-        .post(format!(
-            "{}/chat/completions",
-            endpoint.trim_end_matches('/')
-        ))
-        .bearer_auth(key)
-        .json(body)
-        .send()
-        .await
-        .map_err(network_error)
+    let request = client.post(format!(
+        "{}/chat/completions",
+        endpoint.trim_end_matches('/')
+    ));
+    // A model on this computer may be run without a key. Sending
+    // `Authorization: Bearer ` with nothing after it is a malformed header,
+    // not an absent one, and some servers refuse it.
+    let request = if key.is_empty() {
+        request
+    } else {
+        request.bearer_auth(key)
+    };
+    request.json(body).send().await.map_err(network_error)
 }
 
 /// Complete one OpenAI-compatible chat request. Returning `false` from the
@@ -276,6 +285,9 @@ where
     }
     if let Some(effort) = options.reasoning_effort.as_deref() {
         body["reasoning_effort"] = serde_json::json!(effort);
+    }
+    if let Some(kwargs) = &options.chat_template_kwargs {
+        body["chat_template_kwargs"] = kwargs.clone();
     }
     let response = post_completion(client, key, &options.endpoint, &body).await?;
     if !response.status().is_success() {
@@ -577,7 +589,7 @@ mod provider_body_limits {
     }
 }
 
-const CONTEXT_LIMIT_MSG: &str =
+pub const CONTEXT_LIMIT_MSG: &str =
     "This conversation has grown too long for the model to handle. Start a new chat (＋ New chat) to keep going — your history is saved.";
 
 pub fn completion_error_message(status: reqwest::StatusCode, body: &str) -> String {

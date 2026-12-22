@@ -521,8 +521,14 @@ reports *"Can't reach Scaleway — check your internet connection"*.
 
 `GLM_CHAT_ENDPOINT` is a **test-only** override; production always resolves to
 the Scaleway default. It is not a user-facing setting, and should not become one
-by accident — if a local endpoint is added as a feature, it needs its own
-setting with its own sovereignty labelling, not this variable.
+by accident. A local endpoint now exists as a feature, and it has its own
+setting, as this paragraph asked: *Settings → Chat model → A model on this
+computer* (`chat_provider`, `local_chat_url`, `local_chat_model`, with the key in
+the credential store bound to its origin). Every request that reads the
+conversation takes one `ChatRoute` resolved from that setting, so none of them
+can go to Scaleway while chat is set to this computer; the address must be on
+this computer, and the interface says what still leaves it (search, page reads).
+The tests are `chat_on_this_computer_*` in `src-tauri/src/lib.rs`.
 
 ---
 

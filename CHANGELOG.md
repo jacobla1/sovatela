@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- **Chat with a model on your own computer.** *Settings → Chat model* now
+  offers *A model on this computer* beside GLM on Scaleway: an
+  OpenAI-compatible engine you run yourself, such as llama.cpp's
+  `llama-server`, at an address on this computer (`localhost` or
+  `127.0.0.1`; an address elsewhere is refused). The conversation then goes
+  only there, and so does everything else that reads it: the summaries that
+  condense a long chat, a shortened search query and the memory suggestions.
+  What still leaves the computer is said in Settings. With web search on,
+  search terms go to the search provider and pages are read from the
+  internet. A picture in a message is refused with a reason, rather than
+  sent to Scaleway's vision model as it would be with GLM. The key, if the
+  engine has one, is kept in the credential store and sent only to the
+  address it was saved for. Replies are labelled with the model and *this
+  computer*, the connection dot asks that engine, and nothing is booked in
+  *Usage*, because nothing is billed. Long chats are condensed sooner (from
+  about 8,000 tokens rather than 24,000), because such a model holds much
+  less. When search is forced, the first round offers the search tool alone
+  and requires a call: llama.cpp does not hold a model to a named tool, and
+  a 4B model without thinking then called nothing and repeated itself.
+  *Quick answers* turns the model's thinking off the way such engines
+  understand (`chat_template_kwargs`). Tried on an M3 Mac with 8 GB, with
+  Qwen3 4B in a sandboxed llama.cpp: it answers and uses the tools, but is
+  far less capable than GLM, and takes 15–45 seconds a step while thinking.
+  The prompt suite (`qa/prompt-suite`) can now be run against such a model
+  (`QA_LOCAL_CHAT_URL`, `QA_LOCAL_CHAT_MODEL`), so it can be compared with
+  GLM like for like.
+
 - **Pictures made on your own computer.** A picture engine running on the
   computer itself, such as stable-diffusion.cpp with FLUX.2 [klein] 4B,
   takes minutes rather than seconds, and Sovatela gave up on every endpoint

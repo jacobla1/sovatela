@@ -151,16 +151,30 @@
   // The app is explorable without a key; replies just won't work. Assume a key
   // until told otherwise so the banner doesn't flash for connected users.
   let hasKey = $state(true);
+  // Where replies come from: GLM on Scaleway, or a model on this computer
+  // (Settings → Chat model). The backend decides, and says whether a message
+  // can be sent at all and, if not, why.
+  let chatLocal = $state(false);
+  let chatModelName = $state(MODEL_NAME);
+  let chatProblem = $state("");
+  const chatName = $derived(chatLocal ? chatModelName || "the model on this computer" : MODEL_NAME);
   // A failure is said, not swallowed: an unreadable credential store looked
   // exactly like a key that was there (the 1.10.6 review, I4).
-  invoke("has_api_key")
-    .then((v) => (hasKey = !!v))
+  invoke("get_chat_target")
+    .then((t) => {
+      if (!t) return;
+      chatLocal = !!t.local;
+      chatModelName = t.model || "";
+      chatProblem = t.ready ? "" : t.problem || "";
+      // The Scaleway key banner is about Scaleway; a local chat has its own.
+      hasKey = chatLocal || !!t.ready;
+    })
     .catch((e) => showFailure("Your saved key could not be read", e, { repeat: false }));
 
   // ---------- Header status dot: a real Scaleway health check ----------
   // Mirrors the backend states from check_connection. The dot only ever shows
   // something the app has actually verified — never a hardcoded "online".
-  let connState = $state("checking"); // checking | ok | auth | error | offline | nokey
+  let connState = $state("checking"); // checking | ok | auth | error | offline | nokey | setup
   const CONN_TITLE = {
     checking: "Checking connection to Scaleway…",
     ok: "Connected to Scaleway",
@@ -173,7 +187,16 @@
     offline: "Can't reach Scaleway — check your internet connection",
     nokey: "No API key connected — add one in Settings",
   };
-  const connTitle = $derived(CONN_TITLE[connState] ?? "");
+  // The same states when the engine is on this computer, said about it.
+  const LOCAL_CONN_TITLE = {
+    checking: "Checking the model on this computer…",
+    ok: "Connected to the model on this computer",
+    auth: "The model on this computer refused the key — check it in Settings → Chat model",
+    error: "The model on this computer returned an error",
+    offline: "The model on this computer isn't answering — is its engine running?",
+    setup: "Chat on this computer isn't set up — finish it in Settings → Chat model",
+  };
+  const connTitle = $derived((chatLocal ? LOCAL_CONN_TITLE : CONN_TITLE)[connState] ?? "");
 
   async function checkConnection() {
     connState = "checking";
@@ -2125,7 +2148,7 @@
         <!-- Wrapped so it can truncate. As a bare text node in a flex row it
              could not, so at a narrow window it ran straight through the
              buttons on the other side of the header. -->
-        <span class="title-label">{MODEL_NAME} · Scaleway</span>
+        <span class="title-label">{chatName} · {chatLocal ? "this computer" : "Scaleway"}</span>
       </div>
     </div>
     <div class="header-actions">
@@ -2230,7 +2253,12 @@
         one (it's the only thing required).
         <button class="link" onclick={() => onOpenSettings()}>Add your key in Settings →</button>
       </div>
-    {:else if connState === "auth"}
+    {:else if chatLocal && chatProblem}
+      <div class="no-key-banner" role="status" data-testid="local-chat-banner">
+        💻 {chatProblem}
+        <button class="link" onclick={() => onOpenSettings()}>Open Settings →</button>
+      </div>
+    {:else if connState === "auth" && !chatLocal}
       <!-- A key that has stopped working used to show as a coloured dot with a
            tooltip, which is not where anyone looks when a reply fails. Expiry
            is the likeliest cause for a key that worked yesterday, and it is the
@@ -2251,7 +2279,7 @@
     {/if}
     {#if messages.length === 0}
       <div class="empty-state">
-        <div class="empty-title">Ask {MODEL_NAME} anything</div>
+        <div class="empty-title">Ask {chatName} anything</div>
         <div class="empty-sub">Start a conversation, or attach files to get going.</div>
         <div class="empty-chips">
           {#each SUGGESTIONS as s}
@@ -2613,12 +2641,12 @@
     <div class="composer-input">
       <textarea
         bind:this={inputEl}
-        aria-label={imageMode ? "Describe an image to generate" : `Message ${MODEL_NAME}`}
+        aria-label={imageMode ? "Describe an image to generate" : `Message ${chatName}`}
         placeholder={imageMode
           ? stagedImages.length
             ? "Describe the image to make from it…"
             : "Describe an image to generate…"
-          : `Message ${MODEL_NAME}…   (Enter to send · Shift+Enter for newline)`}
+          : `Message ${chatName}…   (Enter to send · Shift+Enter for newline)`}
         bind:value={input}
         onkeydown={onKeydown}
         onpaste={onPaste}

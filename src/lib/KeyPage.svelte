@@ -369,6 +369,54 @@
   let imageSaved = $state(false);
   let imageError = $state("");
 
+  // ---------- Chat model: GLM on Scaleway, or a model on this computer ----------
+  let chatProvider = $state("scaleway"); // "scaleway" | "local"
+  let chatUrl = $state("");
+  let chatModel = $state("");
+  let chatKey = $state(""); // write-only, like every key
+  let chatKeySet = $state(false);
+  let chatSaved = $state(false);
+  let chatError = $state("");
+  let chatStatus = $state(""); // the connection check's answer after a save
+  const chatUrlOnThisMachine = $derived(isThisMachineUrl(chatUrl));
+  const CHAT_STATUS = {
+    ok: "Connected to the model on this computer.",
+    auth: "The engine refused the key. It must be the one the engine was started with.",
+    error: "The engine answered with an error. Check the address, including /v1.",
+    offline: "Nothing answered at this address. Is the engine running?",
+    setup: "Fill in the address and the model name.",
+  };
+
+  async function saveChat() {
+    chatError = "";
+    chatStatus = "";
+    try {
+      await invoke("set_chat_settings", {
+        settings: {
+          provider: chatProvider,
+          url: chatUrl.trim(),
+          model: chatModel.trim(),
+          key: chatKey.trim(),
+        },
+      });
+      if (chatKey.trim()) chatKeySet = true;
+      chatKey = "";
+      chatSaved = true;
+      setTimeout(() => (chatSaved = false), 2000);
+      if (chatProvider === "local") {
+        chatStatus = CHAT_STATUS[await invoke("check_connection")] ?? "";
+      }
+    } catch (e) {
+      chatError = `Chat settings were not saved: ${e?.message ?? e}`;
+    }
+  }
+
+  // The choice takes effect at once, as the image provider's does.
+  function selectChatProvider(p) {
+    chatProvider = p;
+    saveChat();
+  }
+
   async function saveImage() {
     imageError = "";
     try {
@@ -862,6 +910,15 @@
     invoke("get_key_hint")
       .then((h) => (hint = h))
       .catch(unread("The Scaleway key"));
+    invoke("get_chat_settings")
+      .then((s) => {
+        if (!s) return;
+        chatProvider = s.provider === "local" ? "local" : "scaleway";
+        chatUrl = s.url || "";
+        chatModel = s.model || "";
+        chatKeySet = !!s.key_set;
+      })
+      .catch(unread("Chat model"));
     invoke("get_search_settings")
       .then((s) => {
         if (!s) return;
@@ -1494,6 +1551,70 @@
   {/if}
   {#if testResult}
     <p class={testResult.ok ? "hint" : "error"}>{testResult.text}</p>
+  {/if}
+{/snippet}
+
+{#snippet chatSection()}
+  <div class="provider-toggle" role="radiogroup" aria-label="Chat model">
+    <label>
+      <input type="radio" name="chat-provider" value="scaleway"
+        checked={chatProvider === "scaleway"} onchange={() => selectChatProvider("scaleway")} />
+      {MODEL_NAME} on Scaleway — a large model in Paris, under EU jurisdiction (default)
+    </label>
+    <label>
+      <input type="radio" name="chat-provider" value="local"
+        checked={chatProvider === "local"} onchange={() => selectChatProvider("local")} />
+      A model on this computer — an engine you run yourself, such as llama.cpp's llama-server
+    </label>
+  </div>
+  {#if chatProvider === "local"}
+    <p class="hint" data-testid="local-chat-hint">
+      Your messages, the text of your attachments, your memory and project
+      instructions go only to this address, and so do the summaries Sovatela
+      makes of long chats. Two things still leave this computer: with web
+      search on, search terms go to your search provider and pages are read
+      from the internet. Pictures in a message aren't read, and aren't sent to
+      Scaleway instead. Nothing is billed, so Usage doesn't count local chat.
+    </p>
+    <p class="hint">
+      A model that fits on a laptop is far less capable than {MODEL_NAME}. On an
+      M3 Mac with 8 GB, Qwen3 4B took 15–45 seconds per step while thinking, and
+      made more mistakes with tools, slides and charts. It holds much less of a
+      conversation, so Sovatela condenses long chats sooner.
+    </p>
+    <label class="field">
+      <span>Address</span>
+      <input type="url" placeholder="http://127.0.0.1:1235/v1" bind:value={chatUrl}
+        autocomplete="off" spellcheck="false" />
+    </label>
+    {#if chatUrl.trim() && !chatUrlOnThisMachine}
+      <p class="warn-text" data-testid="local-chat-elsewhere">
+        This address isn't on this computer. Use localhost or 127.0.0.1: an
+        engine elsewhere would take the conversation off this computer.
+      </p>
+    {/if}
+    <label class="field">
+      <span>Model</span>
+      <input type="text" placeholder="e.g. qwen3-4b" bind:value={chatModel}
+        autocomplete="off" spellcheck="false" />
+    </label>
+    <label class="field">
+      <span>Key</span>
+      <input type="password"
+        placeholder={chatKeySet
+          ? "•••••• saved — paste a new key to replace"
+          : "The key the engine was started with (if any)"}
+        bind:value={chatKey} autocomplete="off" spellcheck="false" />
+    </label>
+    <button class="primary" onclick={saveChat}>
+      {chatSaved ? "Saved ✓" : "Save chat settings"}
+    </button>
+    {#if chatStatus}
+      <p class="hint" role="status" data-testid="local-chat-status">{chatStatus}</p>
+    {/if}
+  {/if}
+  {#if chatError}
+    <p class="warn-text" role="alert">{chatError}</p>
   {/if}
 {/snippet}
 
@@ -2983,6 +3104,11 @@
               </p>
             {/if}
           </div>
+        </details>
+
+        <details class="section" open={scrollTo === "chat"}>
+          <summary>Chat model</summary>
+          <div class="section-body">{@render chatSection()}</div>
         </details>
 
         <details class="section" open={scrollTo === "image"} bind:this={imageSectionEl}>

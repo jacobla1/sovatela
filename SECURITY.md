@@ -100,7 +100,7 @@ Everything the app can contact, and when:
 
 | When | Where | What is sent |
 | --- | --- | --- |
-| **Automatically, when the chat view opens** (at launch, and again after leaving Settings) | Your Scaleway endpoint — `GET /models` | Your Scaleway key. This is the connection dot in the corner: it asks whether the key still works, and nothing else. It is the only automatic call by default; the other is the launch version check below, if you switch it on |
+| **Automatically, when the chat view opens** (at launch, and again after leaving Settings) | Your Scaleway endpoint — `GET /models`; with chat set to a model on this computer, that engine instead, and Scaleway not at all | Your Scaleway key, or the engine's key if it has one. This is the connection dot in the corner: it asks whether the key still works, and nothing else. It is the only automatic call by default; the other is the launch version check below, if you switch it on |
 | While you use it | The providers you configured — chat, vision, search, image generation | What you asked for |
 | After an image is generated | A delivery address the image provider returns, which is not the address you configured | Nothing but the request for your own image |
 | *Settings → About →* **Check for updates** | `https://sovatela.eu/version.json` | No query string, no account, and nothing this app knows about you or your machine — not even which version you are on. The request itself is unavoidable: that page is hosted by GitHub, which sees your IP address the way any website does. Only on a press |
@@ -492,6 +492,40 @@ were followed automatically and only the first address was ever checked, so a
 service could pass the check and then send this app somewhere else. It is a
 test now (`an_image_endpoint_cannot_redirect_to_another_local_port`), which is
 what the claim should have had from the start.
+
+### A chat model you run yourself
+
+*Settings → Chat model → A model on this computer* sends chat to an
+OpenAI-compatible engine on this computer instead of GLM on Scaleway. What
+that does and does not keep on the computer:
+
+- **The address must be on this computer** (`localhost`, `*.localhost` or a
+  loopback address), by the same rule that lets the image endpoint use plain
+  `http://`. Anything else is refused when it is saved and again when a
+  message is sent. The setting is labelled as keeping the conversation on this
+  computer, so it does not accept an address that would not.
+- **Everything that reads the conversation goes there:** the reply, each tool
+  round, the summary that condenses a long chat, a shortened search query and
+  the memory suggestions. They take one route, resolved once per request,
+  rather than each looking up where to go.
+- **Pictures are refused, not rerouted.** With GLM a message with a picture is
+  answered by Mistral on Scaleway. With chat on this computer the message is
+  refused before any request, and the reason is shown.
+- **Web search still reaches the internet**, as described above: search terms
+  go to the search provider and pages are read from wherever they are. Settings
+  says so beside the choice. Turning web search off removes it.
+- **The engine's key** is kept in the credential store and bound to the origin
+  it was saved for, like the endpoint tokens; changing the address forgets it.
+- **What it does not cover:** the engine itself. Sovatela talks to it over the
+  network interface like any server; whether the engine sends anything
+  elsewhere, keeps logs, or can be reached by other programs on the computer is
+  up to how it is run. Running it confined, with no outgoing connections, is
+  the way to be sure; the setup tried with Sovatela ran llama.cpp under a
+  macOS sandbox profile that allows it to listen on one local port and nothing
+  else. And a small model is more easily talked into following text on a page
+  than GLM is (it did in a test without thinking), so the protections that do
+  not depend on the model matter more here: web access closes after a
+  workspace file is read, and every write is confirmed.
 
 ### Workspace
 

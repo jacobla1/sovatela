@@ -121,7 +121,9 @@ describe("the chat window shows what it refused", () => {
 
 describe("a start-up read that failed is said, not swallowed (I4)", () => {
   it("an unreadable key", async () => {
-    responses.has_api_key = async () => {
+    // The chat view reads the key through get_chat_target, which says where
+    // replies come from as well as whether a key is there.
+    responses.get_chat_target = async () => {
       throw "The credential store refused access";
     };
     render(Chat, { props: {} });

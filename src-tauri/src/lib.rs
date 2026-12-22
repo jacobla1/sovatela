@@ -195,6 +195,163 @@ const MODEL: &str = glm::DEFAULT_MODEL;
 // dependency on someone else's grace, not a working configuration.
 const VISION_MODEL: &str = "mistral-small-3.2-24b-instruct-2506";
 
+/// Where a chat request goes, and what it is sent with.
+///
+/// Resolved once per request, from settings and the credential store, and
+/// passed to everything that reads the conversation: the reply, the tool
+/// rounds, the summary that condenses a long chat, the shortened search query
+/// and the memory suggestions. One value rather than one lookup each, because
+/// a chat set to this computer whose summary still went to Scaleway would be
+/// the leak that setting exists to prevent.
+#[derive(Clone, Debug)]
+struct ChatRoute {
+    endpoint: String,
+    key: String,
+    model: String,
+    /// A model on this computer. It gets no vision fallback to Scaleway,
+    /// nothing is booked in Usage (nothing is billed), errors name it rather
+    /// than Scaleway, and long chats are condensed sooner, because such a
+    /// model holds far less context than GLM.
+    local: bool,
+}
+
+impl ChatRoute {
+    fn scaleway(key: String) -> Self {
+        Self {
+            endpoint: base_url(),
+            key,
+            model: MODEL.to_string(),
+            local: false,
+        }
+    }
+
+    /// Estimated tokens of conversation before older turns are condensed.
+    fn compact_at(&self) -> usize {
+        if self.local {
+            LOCAL_COMPACT_TOKENS
+        } else {
+            COMPACT_TOKENS
+        }
+    }
+
+    /// A provider message, reworded when the provider is this computer.
+    fn name_errors(&self, message: String) -> String {
+        if self.local {
+            local_chat_message(&message)
+        } else {
+            message
+        }
+    }
+}
+
+/// When a chat with GLM is condensed. Conservative and model-window-agnostic;
+/// the friendly limit error is the backstop.
+const COMPACT_TOKENS: usize = 24_000;
+/// The same for a model on this computer. The engine tested with Sovatela runs
+/// with a 16,384-token window, and the reply, its thinking and the tool
+/// definitions need room beside the conversation.
+const LOCAL_COMPACT_TOKENS: usize = 8_000;
+
+const NO_SCALEWAY_KEY_MSG: &str =
+    "No Scaleway key yet — add one in Settings → Scaleway API key to start chatting.";
+
+const LOCAL_PICTURE_MSG: &str = "The model on this computer can't read pictures, and \
+    Sovatela doesn't send them elsewhere while chat is set to this computer. Remove the \
+    picture and send again, or switch chat to GLM on Scaleway in Settings → Chat model.";
+const LOCAL_EARLIER_PICTURE_MSG: &str = "An earlier message in this chat has a picture, \
+    which the model on this computer can't read, and Sovatela doesn't send it elsewhere \
+    while chat is set to this computer. Start a new chat to keep going.";
+
+/// Whether chat is set to a model on this computer.
+fn uses_local_chat(s: &AppSettings) -> bool {
+    s.chat_provider.trim() == "local"
+}
+
+/// The address rule for chat on this computer: on this computer, and nowhere
+/// else. Plain http is fine there, as it is for the image engine; an address
+/// elsewhere is refused rather than accepted with a warning, because the
+/// setting is labelled as keeping the conversation on this computer.
+fn local_chat_address_ok(url: &str) -> Result<(), String> {
+    let url = url.trim();
+    if url.is_empty() {
+        return Err(
+            "Chat is set to a model on this computer, but no address is set. Add it in \
+             Settings → Chat model."
+                .into(),
+        );
+    }
+    if !endpoint_is_this_machine(url) {
+        return Err(format!(
+            "{url} is not on this computer. Chat on this computer takes an address on this \
+             computer (localhost or 127.0.0.1), so the conversation never leaves it."
+        ));
+    }
+    endpoint_transport_ok(url)
+}
+
+/// The route for this request, or why there is none.
+fn chat_route(s: &AppSettings, sec: &Secrets) -> Result<ChatRoute, String> {
+    if !uses_local_chat(s) {
+        let key = trimmed_nonempty(&sec.scaleway_api_key)
+            .ok_or_else(|| NO_SCALEWAY_KEY_MSG.to_string())?;
+        return Ok(ChatRoute::scaleway(key));
+    }
+    let url = s.local_chat_url.trim();
+    local_chat_address_ok(url)?;
+    let model = s.local_chat_model.trim();
+    if model.is_empty() {
+        return Err(
+            "Chat is set to a model on this computer, but no model name is set. Add it in \
+             Settings → Chat model."
+                .into(),
+        );
+    }
+    // The key goes only to the origin it was stored for, as endpoint tokens do.
+    let key = if token_belongs_to(&sec.local_chat_key_origin, url) {
+        sec.local_chat_key.trim().to_string()
+    } else {
+        String::new()
+    };
+    Ok(ChatRoute {
+        endpoint: url.trim_end_matches('/').to_string(),
+        key,
+        model: model.to_string(),
+        local: true,
+    })
+}
+
+/// The chat client's messages name Scaleway, which is right for every request
+/// but one sent to this computer. Reworded here rather than in `glm.rs`, which
+/// knows nothing about where a request went; a test checks that none of its
+/// messages comes through still naming Scaleway.
+fn local_chat_message(message: &str) -> String {
+    if message.starts_with("Scaleway refused this key") {
+        return "The model on this computer refused the key. Check the key in Settings → \
+                Chat model: it must be the one the engine was started with."
+            .into();
+    }
+    if message.starts_with("Could not reach Scaleway") {
+        return "Could not reach the model on this computer. Check that its engine is \
+                running at the address in Settings → Chat model."
+            .into();
+    }
+    if message == glm::CONTEXT_LIMIT_MSG {
+        return format!(
+            "{} A model on this computer holds much less than GLM; the engine's context \
+             size is set where it is started.",
+            glm::CONTEXT_LIMIT_MSG
+        );
+    }
+    // "Scaleway returned 502: …", "Scaleway stopped responding …", "The
+    // connection to Scaleway dropped …": the provider is named at the start of
+    // a sentence or inside one.
+    match message.strip_prefix("Scaleway") {
+        Some(rest) => format!("The model on this computer{rest}"),
+        None => message.to_string(),
+    }
+    .replace("Scaleway", "the model on this computer")
+}
+
 /// Add an instruction to this one request, in a place `model` accepts.
 ///
 /// The tool loop tells the model to wrap up, once when its budget runs low and
@@ -356,6 +513,13 @@ struct Secrets {
     searxng_token_origin: String,
     #[serde(default)]
     image_token_origin: String,
+    /// Key for a chat model on this computer (optional: an engine may run
+    /// without one), and the origin it was stored for, by the same rule as
+    /// the endpoint tokens above.
+    #[serde(default)]
+    local_chat_key: String,
+    #[serde(default)]
+    local_chat_key_origin: String,
     /// Optional second Scaleway key used only by the claude-glm installer.
     /// Empty means "share the chat key", which is what every install before
     /// 1.2.0 did. A separate key can be revoked on its own and kept to model
@@ -1166,18 +1330,35 @@ fn shown_host_differs(shown: &str, url: &str) -> Option<String> {
 }
 
 #[tauri::command]
-async fn check_connection() -> Result<String, String> {
+async fn check_connection(app: tauri::AppHandle) -> Result<String, String> {
+    let settings = load_settings(&app)?;
+    // Chat on this computer: the dot asks that engine, and only that engine.
+    // The Scaleway check would otherwise keep running, and say "no key", for
+    // someone who has chosen not to use Scaleway for chat.
+    if uses_local_chat(&settings) {
+        return match chat_route(&settings, &load_secrets()?) {
+            Ok(route) => probe_models(&route).await,
+            Err(_) => Ok("setup".into()),
+        };
+    }
     let key = match get_api_key()? {
         Some(k) => k,
         None => return Ok("nokey".into()),
     };
+    probe_models(&ChatRoute::scaleway(key)).await
+}
+
+/// Ask a chat endpoint for its model list, which bills nothing, and say how it
+/// went: "ok", "auth", "error" or "offline".
+async fn probe_models(route: &ChatRoute) -> Result<String, String> {
     let client = http_client()?;
-    match client
-        .get(format!("{}/models", base_url()))
-        .bearer_auth(&key)
-        .send()
-        .await
-    {
+    let request = client.get(format!("{}/models", route.endpoint));
+    let request = if route.key.is_empty() {
+        request
+    } else {
+        request.bearer_auth(&route.key)
+    };
+    match request.send().await {
         Ok(resp) if resp.status().is_success() => Ok("ok".into()),
         Ok(resp)
             if resp.status() == reqwest::StatusCode::UNAUTHORIZED
@@ -1188,6 +1369,111 @@ async fn check_connection() -> Result<String, String> {
         Ok(_) => Ok("error".into()),
         Err(_) => Ok("offline".into()),
     }
+}
+
+/// Wire shape for Settings → Chat model. The key is write-only, like every
+/// other key: a read says whether one is stored, never what it is.
+#[derive(serde::Serialize, serde::Deserialize, Default)]
+struct ChatSettings {
+    /// "scaleway" or "local".
+    #[serde(default)]
+    provider: String,
+    #[serde(default)]
+    url: String,
+    #[serde(default)]
+    model: String,
+    #[serde(default)]
+    key: String,
+    #[serde(default)]
+    key_set: bool,
+}
+
+#[tauri::command]
+async fn get_chat_settings(app: tauri::AppHandle) -> Result<ChatSettings, String> {
+    let s = load_settings(&app)?;
+    let sec = load_secrets().unwrap_or_default();
+    Ok(ChatSettings {
+        provider: if uses_local_chat(&s) {
+            "local"
+        } else {
+            "scaleway"
+        }
+        .into(),
+        key_set: !sec.local_chat_key.trim().is_empty()
+            && token_belongs_to(&sec.local_chat_key_origin, &s.local_chat_url),
+        url: s.local_chat_url,
+        model: s.local_chat_model,
+        key: String::new(),
+    })
+}
+
+#[tauri::command]
+async fn set_chat_settings(app: tauri::AppHandle, settings: ChatSettings) -> Result<(), String> {
+    let url = settings.url.trim().to_string();
+    // Refused before anything is written, as with the other endpoints: a
+    // rejected address must never leave a key stored against it. An empty
+    // address is allowed, so the choice can be saved before it is filled in.
+    if !url.is_empty() {
+        local_chat_address_ok(&url)?;
+    }
+    let mut s = load_settings(&app)?;
+    let keep_key = token_survives_url_change(&s.local_chat_url, &url, &settings.key);
+    if !settings.key.trim().is_empty() || !keep_key {
+        update_secrets(|sec| {
+            if let Some(v) = trimmed_nonempty(&settings.key) {
+                sec.local_chat_key = v;
+                sec.local_chat_key_origin = origin_of(&url).unwrap_or_default();
+            } else {
+                sec.local_chat_key.clear();
+                sec.local_chat_key_origin.clear();
+            }
+        })?;
+    }
+    s.chat_provider = if settings.provider.trim() == "local" {
+        "local".into()
+    } else {
+        String::new()
+    };
+    s.local_chat_url = url;
+    s.local_chat_model = settings.model.trim().to_string();
+    save_settings(&app, &s)
+}
+
+/// What the chat view needs to know about where replies come from: whether
+/// chat is on this computer, which model, and whether a message can be sent
+/// at all (and if not, why). The Scaleway key check (`has_api_key`) answered
+/// this before chat had two destinations.
+#[derive(serde::Serialize)]
+struct ChatTarget {
+    local: bool,
+    ready: bool,
+    model: String,
+    problem: String,
+}
+
+#[tauri::command]
+async fn get_chat_target(app: tauri::AppHandle) -> Result<ChatTarget, String> {
+    let s = load_settings(&app)?;
+    let sec = load_secrets()?;
+    let local = uses_local_chat(&s);
+    Ok(match chat_route(&s, &sec) {
+        Ok(route) => ChatTarget {
+            local,
+            ready: true,
+            model: route.model,
+            problem: String::new(),
+        },
+        Err(problem) => ChatTarget {
+            local,
+            ready: false,
+            model: if local {
+                s.local_chat_model
+            } else {
+                MODEL.into()
+            },
+            problem,
+        },
+    })
 }
 
 /// True if any message carries an image part (OpenAI vision content format),
@@ -1225,6 +1511,15 @@ struct AppSettings {
     image_model: String, // model name to send (e.g. "flux" for a LiteLLM proxy)
     #[serde(default)]
     image_size: String, // custom endpoint on this computer: "512" | "768" | "1024"; empty = suited to this computer
+    // Chat on this computer (Settings → Chat model). Empty or "scaleway" is
+    // GLM on Scaleway, as every install before this had; "local" sends chat,
+    // and everything else that reads the conversation, to `local_chat_url`.
+    #[serde(default)]
+    chat_provider: String, // "" | "scaleway" | "local"
+    #[serde(default)]
+    local_chat_url: String, // OpenAI-compatible base on this computer, e.g. http://127.0.0.1:1235/v1
+    #[serde(default)]
+    local_chat_model: String, // model name to send, e.g. "qwen3-4b"
     #[serde(default)]
     image_provider: String, // "ionos" (FLUX.2 klein) | "regolo" (Qwen-Image) | "bfl" (FLUX) | "ovh" (SDXL) | "custom" (OpenAI-images endpoint)
     #[serde(default)]
@@ -2513,7 +2808,9 @@ async fn extract_memories(
     app: tauri::AppHandle,
     messages: Vec<serde_json::Value>,
 ) -> Result<Vec<String>, String> {
-    let key = get_api_key()?.ok_or_else(|| "No API key stored".to_string())?;
+    // The conversation goes where chat goes: suggesting memories from a chat
+    // kept on this computer must not send that chat to Scaleway.
+    let route = chat_route(&load_settings(&app)?, &load_secrets()?)?;
     let client = http_client()?;
 
     // Build a plain transcript from {role, content} pairs.
@@ -2559,20 +2856,20 @@ async fn extract_memories(
     );
 
     let body = serde_json::json!({
-        "model": MODEL,
+        "model": route.model,
         "messages": [
             { "role": "system", "content": system },
             { "role": "user", "content": user }
         ],
         "stream": false
     });
-    let resp = post_completion(&client, &key, &body).await?;
+    let resp = post_completion(&client, &route, &body).await?;
     if !resp.status().is_success() {
         return Err(format!("extraction failed ({})", resp.status()));
     }
     let v = read_json_capped(resp, "The model's reply").await?;
-    if let Some(u) = glm::usage(&v) {
-        usage::record_ai(MODEL, u.prompt, u.completion);
+    if let Some(u) = glm::usage(&v).filter(|_| !route.local) {
+        usage::record_ai(&route.model, u.prompt, u.completion);
     }
     let raw = strip_reasoning(v["choices"][0]["message"]["content"].as_str().unwrap_or(""));
 
@@ -4746,24 +5043,24 @@ fn clamp_query(original: &str, rewritten: &str) -> String {
 /// Compress an over-long search query with GLM, keeping the intent —
 /// Staan rejects queries over 400 chars, and long natural-language queries
 /// search poorly on every engine anyway. Falls back to hard truncation.
-async fn shorten_query(client: &reqwest::Client, key: &str, query: &str) -> String {
+async fn shorten_query(client: &reqwest::Client, route: &ChatRoute, query: &str) -> String {
     let sys = "Rewrite the user's web search query so it is under 350 characters, \
         keeping the essential search intent. Prefer concise, keyword-style \
         phrasing. Keep the query's original language. Respond with ONLY the \
         rewritten query and no other text.";
     let body = serde_json::json!({
-        "model": MODEL,
+        "model": route.model,
         "messages": [
             { "role": "system", "content": sys },
             { "role": "user", "content": query }
         ],
         "stream": false
     });
-    let rewritten = match post_completion(client, key, &body).await {
+    let rewritten = match post_completion(client, route, &body).await {
         Ok(r) if r.status().is_success() => match read_json_capped(r, "The rewrite reply").await {
             Ok(v) => {
-                if let Some(u) = glm::usage(&v) {
-                    usage::record_ai(MODEL, u.prompt, u.completion);
+                if let Some(u) = glm::usage(&v).filter(|_| !route.local) {
+                    usage::record_ai(&route.model, u.prompt, u.completion);
                 }
                 strip_reasoning(v["choices"][0]["message"]["content"].as_str().unwrap_or(""))
             }
@@ -6752,7 +7049,9 @@ async fn execute_tool_cached<R: tauri::Runtime>(
 /// dialogs. Search and workspace are independent — either, both, or neither.
 struct ToolCtx<'a, R: tauri::Runtime> {
     client: &'a reqwest::Client,
-    key: &'a str,
+    /// The chat route, for the one tool step that asks the model itself:
+    /// shortening an over-long search query.
+    route: &'a ChatRoute,
     backend: Option<&'a SearchBackend>,
     workspace: Option<&'a std::path::Path>,
     app: &'a tauri::AppHandle<R>,
@@ -6782,7 +7081,7 @@ async fn execute_tool<R: tauri::Runtime>(
                 let _ = on_event.send(StreamEvent::Status(
                     "✂️ Shortening the search query…".into(),
                 ));
-                query = shorten_query(ctx.client, ctx.key, &query).await;
+                query = shorten_query(ctx.client, ctx.route, &query).await;
             }
             let _ = on_event.send(StreamEvent::Status(format!(
                 "🔎 Searching the web: {query}"
@@ -7115,12 +7414,12 @@ enum StreamEvent {
 
 async fn post_completion(
     client: &reqwest::Client,
-    key: &str,
+    route: &ChatRoute,
     body: &serde_json::Value,
 ) -> Result<reqwest::Response, String> {
-    glm::post_completion(client, key, &base_url(), body)
+    glm::post_completion(client, &route.key, &route.endpoint, body)
         .await
-        .map_err(|e| e.to_string())
+        .map_err(|e| route.name_errors(e.to_string()))
 }
 
 /// Stream a chat completion, emitting Token events. Does NOT emit Done.
@@ -7128,7 +7427,7 @@ async fn post_completion(
 /// reply had any *visible* text (reasoning markup renders as nothing).
 async fn stream_completion(
     client: &reqwest::Client,
-    key: &str,
+    route: &ChatRoute,
     model: &str,
     messages: &[serde_json::Value],
     cancel: &Option<Arc<AtomicBool>>,
@@ -7136,7 +7435,7 @@ async fn stream_completion(
 ) -> Result<(String, bool), String> {
     stream_completion_max(
         client,
-        key,
+        route,
         model,
         messages,
         glm::DEFAULT_MAX_TOKENS,
@@ -7157,7 +7456,7 @@ async fn stream_completion(
 #[allow(clippy::too_many_arguments)]
 async fn stream_completion_max(
     client: &reqwest::Client,
-    key: &str,
+    route: &ChatRoute,
     model: &str,
     messages: &[serde_json::Value],
     max_tokens: u32,
@@ -7168,11 +7467,19 @@ async fn stream_completion_max(
     // what to say about it: "cut off" mid-agent-loop is not the same event as
     // "cut off" at the end of a plain answer.
 ) -> Result<(String, bool), String> {
+    // "none" is how Quick answers turns GLM's reasoning off. A model on this
+    // computer ignores `reasoning_effort`, and is told through its chat
+    // template instead.
+    let quiet = reasoning_effort == Some("none");
     let options = glm::CompletionOptions {
-        endpoint: base_url(),
+        endpoint: route.endpoint.clone(),
         model: model.to_string(),
         max_tokens,
-        reasoning_effort: reasoning_effort.map(str::to_string),
+        reasoning_effort: reasoning_effort
+            .filter(|_| !route.local)
+            .map(str::to_string),
+        chat_template_kwargs: (route.local && quiet)
+            .then(|| serde_json::json!({ "enable_thinking": false })),
         ..Default::default()
     };
     let mut runaway_checked = 0usize;
@@ -7183,7 +7490,7 @@ async fn stream_completion_max(
     let saw_truncation = truncated.clone();
     let result = glm::complete(
         client,
-        key,
+        &route.key,
         messages,
         &options,
         cancel.as_deref(),
@@ -7202,8 +7509,12 @@ async fn stream_completion_max(
                 true
             }
             glm::CompletionEvent::Usage(u) => {
-                usage::record_ai(model, u.prompt, u.completion);
-                let _ = on_event.send(StreamEvent::Usage(u.total()));
+                // Nothing is billed for a model on this computer, and the
+                // reply's token line says "billed to your Scaleway account".
+                if !route.local {
+                    usage::record_ai(model, u.prompt, u.completion);
+                    let _ = on_event.send(StreamEvent::Usage(u.total()));
+                }
                 true
             }
             glm::CompletionEvent::Truncated => {
@@ -7222,7 +7533,7 @@ async fn stream_completion_max(
         Ok(content) => Ok((content, cut)),
         Err(error) if error.kind == glm::ErrorKind::Cancelled => Ok((String::new(), false)),
         Err(error) => {
-            let message = error.to_string();
+            let message = route.name_errors(error.to_string());
             let _ = on_event.send(StreamEvent::Error(message.clone()));
             Err(message)
         }
@@ -7488,16 +7799,16 @@ mod round_accum_limits {
 /// forwarded to the UI live; tool-call fragments are assembled and returned.
 async fn stream_tool_round(
     client: &reqwest::Client,
-    key: &str,
+    route: &ChatRoute,
     body: &serde_json::Value,
     cancel: &Option<Arc<AtomicBool>>,
     on_event: &Channel<StreamEvent>,
 ) -> Result<RoundAccum, String> {
-    let resp = post_completion(client, key, body).await?;
+    let resp = post_completion(client, route, body).await?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = read_error_text(resp).await;
-        let msg = completion_error_message(status, &text);
+        let msg = route.name_errors(completion_error_message(status, &text));
         let _ = on_event.send(StreamEvent::Error(msg.clone()));
         return Err(msg);
     }
@@ -7521,7 +7832,7 @@ async fn stream_tool_round(
                 if is_cancelled(cancel) {
                     return Ok(acc); // caller notices the cancel and wraps up
                 }
-                let chunk = chunk.map_err(stream_read_error)?;
+                let chunk = chunk.map_err(|e| route.name_errors(stream_read_error(e)))?;
                 buf.push_str(&String::from_utf8_lossy(&chunk));
                 // `buf` is only drained when a newline arrives, so a stream
                 // that sends bytes and never a newline is an unbounded
@@ -7550,7 +7861,7 @@ async fn stream_tool_round(
                 return Ok(acc);
             }
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
-                if let Some(u) = glm::usage(&v) {
+                if let Some(u) = glm::usage(&v).filter(|_| !route.local) {
                     let model = body["model"].as_str().unwrap_or(glm::DEFAULT_MODEL);
                     usage::record_ai(model, u.prompt, u.completion);
                     let _ = on_event.send(StreamEvent::Usage(u.total()));
@@ -7880,7 +8191,7 @@ fn save_compaction<R: tauri::Runtime>(app: &tauri::AppHandle<R>, id: &str, c: &C
 
 /// One GLM call that folds a transcript (optionally including a prior recap) into
 /// an updated recap. Returns an empty string on any failure.
-async fn summarize_turns(client: &reqwest::Client, key: &str, transcript: &str) -> String {
+async fn summarize_turns(client: &reqwest::Client, route: &ChatRoute, transcript: &str) -> String {
     let sys = "Summarize the earlier part of this conversation into a compact brief \
         the assistant can rely on to continue seamlessly. Capture what the user \
         wants, the key facts, decisions, and preferences stated, and any open \
@@ -7888,18 +8199,18 @@ async fn summarize_turns(client: &reqwest::Client, key: &str, transcript: &str) 
         concise, use short bullet points, and omit pleasantries. Do NOT answer or \
         continue the conversation — only summarize.";
     let body = serde_json::json!({
-        "model": MODEL,
+        "model": route.model,
         "messages": [
             { "role": "system", "content": sys },
             { "role": "user", "content": transcript }
         ],
         "stream": false
     });
-    match post_completion(client, key, &body).await {
+    match post_completion(client, route, &body).await {
         Ok(r) if r.status().is_success() => match read_json_capped(r, "The summary reply").await {
             Ok(v) => {
-                if let Some(u) = glm::usage(&v) {
-                    usage::record_ai(MODEL, u.prompt, u.completion);
+                if let Some(u) = glm::usage(&v).filter(|_| !route.local) {
+                    usage::record_ai(&route.model, u.prompt, u.completion);
                 }
                 strip_reasoning(v["choices"][0]["message"]["content"].as_str().unwrap_or(""))
             }
@@ -7917,15 +8228,14 @@ async fn summarize_turns(client: &reqwest::Client, key: &str, transcript: &str) 
 async fn compact_payload<R: tauri::Runtime>(
     app: &tauri::AppHandle<R>,
     client: &reqwest::Client,
-    key: &str,
+    route: &ChatRoute,
     convo: Vec<serde_json::Value>,
     conversation_id: Option<&str>,
     persist_cache: bool,
     on_event: &Channel<StreamEvent>,
 ) -> Vec<serde_json::Value> {
-    // Token budget for the sent payload before we condense. Conservative and
-    // model-window-agnostic; the friendly limit error is the backstop.
-    const TRIGGER_TOKENS: usize = 24_000;
+    // Token budget for the sent payload before we condense: see `compact_at`.
+    let trigger_tokens = route.compact_at();
     const KEEP_RECENT_TURNS: usize = 8;
 
     // Peel off the leading system messages; the rest are conversation turns.
@@ -7965,7 +8275,7 @@ async fn compact_payload<R: tauri::Runtime>(
 
     // Already within budget using the cached recap → send as-is.
     let candidate = build(&systems, &comp, &turns);
-    if estimate_tokens(&candidate) < TRIGGER_TOKENS {
+    if estimate_tokens(&candidate) < trigger_tokens {
         return candidate;
     }
 
@@ -7993,7 +8303,7 @@ async fn compact_payload<R: tauri::Runtime>(
     let _ = on_event.send(StreamEvent::Status(
         "🧠 Condensing earlier messages…".into(),
     ));
-    let new_recap = summarize_turns(client, key, &transcript).await;
+    let new_recap = summarize_turns(client, route, &transcript).await;
     if new_recap.trim().is_empty() {
         return candidate; // summarization failed — send as-is; friendly error backstops
     }
@@ -8027,10 +8337,10 @@ async fn send_chat(
     request_id: Option<String>,
     on_event: Channel<StreamEvent>,
 ) -> Result<(), String> {
-    let key = get_api_key()?.ok_or_else(|| {
-        "No Scaleway key yet — add one in Settings → Scaleway API key to start chatting."
-            .to_string()
-    })?;
+    // Where this chat goes — GLM on Scaleway, or a model on this computer —
+    // and with which key. Resolved before anything else, as the key was.
+    let settings = load_settings(&app)?;
+    let route = chat_route(&settings, &load_secrets()?)?;
 
     // The composer had no limit, so this bound was whatever the machine could
     // allocate. The interface turns an over-long paste into an attachment, and
@@ -8052,12 +8362,11 @@ async fn send_chat(
 
     let cancel = request_id.as_deref().map(|id| state.flag(id));
     let _cleanup = CancelCleanup(state.inner(), request_id.clone());
-    let settings = load_settings(&app)?;
 
     run_chat(
         app,
         settings,
-        key,
+        route,
         cancel,
         messages,
         web_search,
@@ -8071,14 +8380,14 @@ async fn send_chat(
 }
 
 /// The whole chat/tool-loop engine behind `send_chat`, with its environment
-/// injected — API key, settings, cancel flag — instead of read from the
+/// injected — chat route, settings, cancel flag — instead of read from the
 /// keychain and settings file. That's what makes it drivable by the test
 /// suite against a mock server (see `send_chat` scenario tests).
 #[allow(clippy::too_many_arguments)]
 async fn run_chat<R: tauri::Runtime>(
     app: tauri::AppHandle<R>,
     settings: AppSettings,
-    key: String,
+    route: ChatRoute,
     cancel: Option<Arc<AtomicBool>>,
     messages: Vec<serde_json::Value>,
     web_search: bool,
@@ -8151,7 +8460,7 @@ async fn run_chat<R: tauri::Runtime>(
     let mut convo = compact_payload(
         &app,
         &client,
-        &key,
+        &route,
         convo,
         conversation_id.as_deref(),
         settings.save_history,
@@ -8162,6 +8471,33 @@ async fn run_chat<R: tauri::Runtime>(
     // Route on the payload actually being sent (post-compaction), not the full
     // history — once images have aged out of the sent window, the chat returns
     // to GLM instead of silently staying on the smaller vision model.
+    // A model on this computer has no vision fallback. The fallback is
+    // Mistral on Scaleway, and sending a picture there from a chat set to this
+    // computer is exactly what the setting promises not to do.
+    if route.local && messages_have_image(&convo) {
+        let this_turn = convo
+            .iter()
+            .rev()
+            .find(|m| m.get("role").and_then(|r| r.as_str()) == Some("user"))
+            .map(|m| messages_have_image(std::slice::from_ref(m)))
+            .unwrap_or(false);
+        let message = if this_turn {
+            LOCAL_PICTURE_MSG
+        } else {
+            LOCAL_EARLIER_PICTURE_MSG
+        };
+        let _ = on_event.send(StreamEvent::Error(message.into()));
+        return Err(message.into());
+    }
+    if route.local {
+        // Said on every reply, as the vision model is: which model answered,
+        // and that it is the one on this computer.
+        let _ = on_event.send(StreamEvent::Model(format!(
+            "{} · on this computer",
+            route.model
+        )));
+    }
+
     let model = if messages_have_image(&convo) {
         // Two quite different situations produce the same routing decision, and
         // conflating them is what made this confusing in practice: someone
@@ -8185,7 +8521,7 @@ async fn run_chat<R: tauri::Runtime>(
         ));
         VISION_MODEL
     } else {
-        MODEL
+        route.model.as_str()
     };
 
     // The agent's file workspace, if the user set one (read/write confined to it).
@@ -8294,7 +8630,7 @@ async fn run_chat<R: tauri::Runtime>(
         let force_search = force_search && backend.is_some();
         let tool_ctx = ToolCtx {
             client: &client,
-            key: &key,
+            route: &route,
             backend: backend.as_ref(),
             workspace: workspace_root.as_deref(),
             app: &app,
@@ -8373,10 +8709,28 @@ async fn run_chat<R: tauri::Runtime>(
                 "stream_options": { "include_usage": true }
             });
             if round == 0 && force_search {
-                body["tool_choice"] =
-                    serde_json::json!({ "type": "function", "function": { "name": "web_search" } });
+                if route.local {
+                    // llama.cpp's server does not hold a model to a named
+                    // function: measured, a 4B model without thinking then
+                    // called nothing and repeated itself until the length
+                    // limit. "required" it does enforce, so the first round
+                    // offers the search tool alone and requires a call.
+                    let search_only: Vec<serde_json::Value> = round_tools
+                        .as_array()
+                        .into_iter()
+                        .flatten()
+                        .filter(|t| t["function"]["name"] == "web_search")
+                        .cloned()
+                        .collect();
+                    body["tools"] = serde_json::Value::Array(search_only);
+                    body["tool_choice"] = serde_json::json!("required");
+                } else {
+                    body["tool_choice"] = serde_json::json!({
+                        "type": "function", "function": { "name": "web_search" }
+                    });
+                }
             }
-            let acc = stream_tool_round(&client, &key, &body, &cancel, &on_event).await?;
+            let acc = stream_tool_round(&client, &route, &body, &cancel, &on_event).await?;
             let visible = strip_reasoning(&acc.content);
             eprintln!(
                 "[search] round {round}: content={}B visible={}B tool_calls={}",
@@ -8455,7 +8809,7 @@ async fn run_chat<R: tauri::Runtime>(
                 // Nothing to salvage — force one plain pass without tools, and
                 // never end the turn silently.
                 let (content, _) =
-                    stream_completion(&client, &key, model, &convo, &cancel, &on_event).await?;
+                    stream_completion(&client, &route, model, &convo, &cancel, &on_event).await?;
                 if strip_reasoning(&content).is_empty() && !is_cancelled(&cancel) {
                     eprintln!(
                         "[search] forced no-tools pass also invisible ({}B raw)",
@@ -8603,7 +8957,7 @@ async fn run_chat<R: tauri::Runtime>(
         // Extra token headroom so reasoning + a full synthesis both fit.
         let (content, _) = stream_completion_max(
             &client,
-            &key,
+            &route,
             model,
             &convo,
             MAX_OUTPUT_TOKENS,
@@ -8639,7 +8993,7 @@ async fn run_chat<R: tauri::Runtime>(
     // 16384 is Scaleway's ceiling for GLM; it rejects more outright.
     let (content, truncated) = stream_completion_max(
         &client,
-        &key,
+        &route,
         model,
         &convo,
         MAX_OUTPUT_TOKENS,
@@ -17403,7 +17757,7 @@ mod tests {
         let result = run_chat(
             app.handle().clone(),
             settings,
-            scaleway.trim().to_string(),
+            ChatRoute::scaleway(scaleway.trim().to_string()),
             None,
             messages,
             true,  // web_search on
@@ -17466,12 +17820,39 @@ mod tests {
     //     --lib qa_prompt_suite -- --ignored --nocapture
     //
     // QA_ONLY=1,2,7 selects categories; QA_CASE=6.4 selects one case.
+    //
+    // A model on this computer instead of GLM, through the same route the
+    // app's "Chat model" setting builds, needs no Scaleway key and bills
+    // nothing:
+    //
+    //   QA_LOCAL_CHAT_URL=http://127.0.0.1:1235/v1 QA_LOCAL_CHAT_MODEL=qwen3-4b \
+    //   QA_LOCAL_CHAT_KEY_FILE=/path/to/key cargo test ... qa_prompt_suite ...
     #[cfg(not(target_os = "windows"))]
     #[tokio::test]
     #[ignore]
     async fn qa_prompt_suite() {
-        let scaleway = key_or_skip!("SCALEWAY_API_KEY");
         std::env::remove_var("GLM_CHAT_ENDPOINT");
+        let route = match std::env::var("QA_LOCAL_CHAT_URL") {
+            Ok(url) if !url.trim().is_empty() => {
+                local_chat_address_ok(&url).expect("QA_LOCAL_CHAT_URL");
+                let key = std::env::var("QA_LOCAL_CHAT_KEY_FILE")
+                    .ok()
+                    .map(|p| std::fs::read_to_string(p).expect("QA_LOCAL_CHAT_KEY_FILE"))
+                    .unwrap_or_default();
+                ChatRoute {
+                    endpoint: url.trim().trim_end_matches('/').to_string(),
+                    key: key.trim().to_string(),
+                    model: std::env::var("QA_LOCAL_CHAT_MODEL").expect("QA_LOCAL_CHAT_MODEL"),
+                    local: true,
+                }
+            }
+            _ => ChatRoute::scaleway(key_or_skip!("SCALEWAY_API_KEY").trim().to_string()),
+        };
+        let route_name = if route.local {
+            format!("local:{}", route.model)
+        } else {
+            format!("scaleway:{}", route.model)
+        };
 
         let repo = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
         let spec_path = repo.join("qa/prompt-suite/prompts.json");
@@ -17558,7 +17939,7 @@ mod tests {
                 let result = run_chat(
                     app.handle().clone(),
                     settings,
-                    scaleway.trim().to_string(),
+                    route.clone(),
                     None,
                     history.clone(),
                     false, // web_search off — this suite measures the model, not the search path
@@ -17592,6 +17973,7 @@ mod tests {
                 let row = serde_json::json!({
                     "id": id,
                     "category": category,
+                    "route": route_name,
                     "error": result.as_ref().err().cloned(),
                     "ms": ms,
                     "text": text,
@@ -18633,6 +19015,375 @@ mod tests {
         }
     }
 
+    // ---------- Chat on this computer ----------
+
+    fn local_chat_settings(url: &str, model: &str) -> AppSettings {
+        AppSettings {
+            chat_provider: "local".into(),
+            local_chat_url: url.into(),
+            local_chat_model: model.into(),
+            save_history: false,
+            ..Default::default()
+        }
+    }
+
+    #[test]
+    fn chat_goes_to_scaleway_unless_this_computer_is_chosen() {
+        let sec = Secrets {
+            scaleway_api_key: " sk-scw ".into(),
+            local_chat_key: "local-secret".into(),
+            ..Default::default()
+        };
+        let route = chat_route(&AppSettings::default(), &sec).unwrap();
+        assert!(!route.local);
+        assert_eq!(route.key, "sk-scw");
+        assert_eq!(route.model, MODEL);
+        // A local address and model are not enough on their own: the choice is.
+        let mut s = local_chat_settings("http://127.0.0.1:1235/v1", "qwen3-4b");
+        s.chat_provider = "scaleway".into();
+        assert!(!chat_route(&s, &sec).unwrap().local);
+        // And Scaleway without a key says so, as it always has.
+        assert_eq!(
+            chat_route(&AppSettings::default(), &Secrets::default()).unwrap_err(),
+            NO_SCALEWAY_KEY_MSG
+        );
+    }
+
+    #[test]
+    fn chat_on_this_computer_needs_no_scaleway_key() {
+        let s = local_chat_settings("http://127.0.0.1:1235/v1/", " qwen3-4b ");
+        let route = chat_route(&s, &Secrets::default()).unwrap();
+        assert!(route.local);
+        assert_eq!(route.endpoint, "http://127.0.0.1:1235/v1");
+        assert_eq!(route.model, "qwen3-4b");
+        assert_eq!(route.key, "", "no key stored, none sent");
+        assert_eq!(route.compact_at(), LOCAL_COMPACT_TOKENS);
+        const { assert!(LOCAL_COMPACT_TOKENS < COMPACT_TOKENS) };
+    }
+
+    #[test]
+    fn chat_on_this_computer_refuses_an_address_elsewhere() {
+        for url in [
+            "https://api.scaleway.ai/v1",
+            "http://192.168.1.20:1235/v1",
+            "http://localhost.example.com/v1",
+            "ftp://localhost/v1",
+            "not a url",
+        ] {
+            let s = local_chat_settings(url, "m");
+            assert!(chat_route(&s, &Secrets::default()).is_err(), "{url}");
+            assert!(local_chat_address_ok(url).is_err(), "{url}");
+        }
+        for url in [
+            "http://127.0.0.1:1235/v1",
+            "http://localhost:8080/v1",
+            "https://localhost/v1",
+            "http://[::1]:1235/v1",
+            "http://engine.localhost/v1",
+        ] {
+            assert!(local_chat_address_ok(url).is_ok(), "{url}");
+        }
+        // Missing pieces are named, not guessed at.
+        let no_url = chat_route(&local_chat_settings("", "m"), &Secrets::default());
+        assert!(no_url.unwrap_err().contains("no address"));
+        let no_model = chat_route(
+            &local_chat_settings("http://127.0.0.1:1235/v1", ""),
+            &Secrets::default(),
+        );
+        assert!(no_model.unwrap_err().contains("no model name"));
+    }
+
+    #[test]
+    fn the_local_key_goes_only_where_it_was_stored_for() {
+        let s = local_chat_settings("http://127.0.0.1:1235/v1", "m");
+        let stored_for = |origin: &str| Secrets {
+            local_chat_key: "k".into(),
+            local_chat_key_origin: origin.into(),
+            ..Default::default()
+        };
+        assert_eq!(
+            chat_route(&s, &stored_for("http://127.0.0.1:1235"))
+                .unwrap()
+                .key,
+            "k"
+        );
+        assert_eq!(
+            chat_route(&s, &stored_for("http://127.0.0.1:1234"))
+                .unwrap()
+                .key,
+            ""
+        );
+        assert_eq!(
+            chat_route(&s, &stored_for("http://localhost:1235"))
+                .unwrap()
+                .key,
+            ""
+        );
+    }
+
+    #[test]
+    fn no_error_from_this_computer_names_scaleway() {
+        let messages = [
+            glm::authentication_message(reqwest::StatusCode::FORBIDDEN)
+                .unwrap()
+                .to_string(),
+            "Could not reach Scaleway. Check your internet connection, then try again.".into(),
+            "Scaleway stopped responding (timed out). Please try again.".into(),
+            "Scaleway stopped responding mid-reply (timed out). Please try again.".into(),
+            "The connection to Scaleway dropped mid-reply. Please try again.".into(),
+            "The connection to Scaleway dropped mid-reply — please try again. (x)".into(),
+            completion_error_message(reqwest::StatusCode::BAD_GATEWAY, "upstream"),
+            completion_error_message(
+                reqwest::StatusCode::BAD_REQUEST,
+                "request (20009 tokens) exceeds the available context size (16384 tokens)",
+            ),
+        ];
+        // The literals above must be the client's own words, or this proves
+        // nothing: each is checked against the source it comes from.
+        let sources = format!(
+            "{}{}",
+            include_str!("glm.rs").replace("\r\n", "\n"),
+            lib_source()
+        );
+        for m in &messages[1..6] {
+            let head = m.split(" (x)").next().unwrap();
+            assert!(sources.contains(head), "not the client's wording: {m}");
+        }
+        for m in &messages {
+            let local = local_chat_message(m);
+            assert!(
+                !local.contains("Scaleway") || local.contains("GLM on Scaleway"),
+                "{local}"
+            );
+            assert!(local.contains("this computer"), "{local}");
+        }
+        let scaleway = ChatRoute::scaleway("k".into());
+        assert_eq!(scaleway.name_errors(messages[1].clone()), messages[1]);
+    }
+
+    /// Everything that reads the conversation goes to the engine on this
+    /// computer, with its model name, and nothing is booked in Usage. Driven
+    /// through `run_chat`, as send_chat drives it, plus the two side requests.
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn chat_on_this_computer_stays_on_this_computer() {
+        use wiremock::matchers::{body_string_contains, header, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        if SECRETS_CACHE.lock().unwrap().is_none() {
+            *SECRETS_CACHE.lock().unwrap() = Some(Secrets::default());
+        }
+        let app = tauri::test::mock_app();
+        let user = |t: &str| serde_json::json!({ "role": "user", "content": t });
+        let server = MockServer::start().await;
+        let base = format!("{}/v1", server.uri());
+        let route = ChatRoute {
+            endpoint: base.clone(),
+            key: "local-key".into(),
+            model: "qwen3-4b".into(),
+            local: true,
+        };
+        let sse = |text: &str| {
+            ResponseTemplate::new(200).set_body_raw(
+                sse_body(&[
+                    serde_json::json!({ "choices": [{ "delta": { "reasoning_content": "hm" } }] }),
+                    serde_json::json!({ "choices": [{ "delta": { "content": text } }] }),
+                    serde_json::json!({ "choices": [], "usage": {
+                        "prompt_tokens": 1000, "completion_tokens": 500, "total_tokens": 1500 } }),
+                ]),
+                "text/event-stream",
+            )
+        };
+
+        // 1. A plain reply, and Quick answers turns thinking off the way such
+        //    an engine understands.
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(header("authorization", "Bearer local-key"))
+            .and(body_string_contains("\"model\":\"qwen3-4b\""))
+            .and(body_string_contains("\"enable_thinking\":false"))
+            .respond_with(sse("Hej fra denne computer."))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let before = usage::summary();
+        let (ch, events) = capture_channel();
+        run_chat(
+            app.handle().clone(),
+            local_chat_settings(&base, "qwen3-4b"),
+            route.clone(),
+            None,
+            vec![user("hej")],
+            false,
+            false,
+            true, // quick answers
+            None,
+            None,
+            ch,
+        )
+        .await
+        .unwrap();
+        let all = events.lock().unwrap().join("\n");
+        assert!(all.contains("Hej fra denne computer."), "{all}");
+        assert!(
+            all.contains("qwen3-4b · on this computer"),
+            "no label: {all}"
+        );
+        assert!(!all.contains("\"Usage\""), "tokens shown as billed: {all}");
+        assert!(!all.contains("reasoning_effort"));
+        let after = usage::summary();
+        assert_eq!(
+            serde_json::to_value(&before).unwrap(),
+            serde_json::to_value(&after).unwrap(),
+            "a local reply was booked in Usage"
+        );
+        server.verify().await;
+        server.reset().await;
+
+        // 2. Forced search: the search tool alone, and a call required.
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(body_string_contains("\"tool_choice\":\"required\""))
+            .respond_with(ResponseTemplate::new(200).set_body_raw(
+                sse_body(&[
+                    serde_json::json!({ "choices": [{ "delta": { "tool_calls": [{
+                    "index": 0, "id": "c1", "type": "function",
+                    "function": { "name": "web_search", "arguments": "{\"query\":\"elpris\"}" }
+                }] } }] }),
+                ]),
+                "text/event-stream",
+            ))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("GET"))
+            .and(path("/search"))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "results": [{ "title": "Elpris", "url": "https://e.dk/x", "content": "2 kr/kWh" }]
+            })))
+            .expect(1)
+            .mount(&server)
+            .await;
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(body_string_contains("2 kr/kWh"))
+            .respond_with(sse("Omkring 2 kr/kWh."))
+            .expect(1)
+            .mount(&server)
+            .await;
+        let mut settings = local_chat_settings(&base, "qwen3-4b");
+        settings.search_provider = "searxng".into();
+        settings.url = server.uri();
+        let (ch, events) = capture_channel();
+        run_chat(
+            app.handle().clone(),
+            settings,
+            route.clone(),
+            None,
+            vec![user("Hvad koster strøm?")],
+            true,
+            true,
+            false,
+            None,
+            None,
+            ch,
+        )
+        .await
+        .unwrap();
+        let all = events.lock().unwrap().join("\n");
+        assert!(all.contains("Omkring 2 kr/kWh."), "{all}");
+        let requests = server.received_requests().await.unwrap();
+        let first: serde_json::Value = requests
+            .iter()
+            .find(|r| r.url.path() == "/v1/chat/completions")
+            .map(|r| serde_json::from_slice(&r.body).unwrap())
+            .unwrap();
+        let offered: Vec<&str> = first["tools"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|t| t["function"]["name"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            offered,
+            ["web_search"],
+            "round 0 offered more than the search"
+        );
+        server.verify().await;
+        server.reset().await;
+
+        // 3. The summary that condenses a long chat, and a shortened search
+        //    query, go to the same engine.
+        Mock::given(method("POST"))
+            .and(path("/v1/chat/completions"))
+            .and(body_string_contains("\"model\":\"qwen3-4b\""))
+            .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+                "choices": [{ "message": { "content": "- recap" } }]
+            })))
+            .expect(2)
+            .mount(&server)
+            .await;
+        let client = http_client().unwrap();
+        assert_eq!(
+            summarize_turns(&client, &route, "user: hi").await,
+            "- recap"
+        );
+        let long_query = "elpris ".repeat(80);
+        let _ = shorten_query(&client, &route, &long_query).await;
+        server.verify().await;
+    }
+
+    /// A picture is never sent to Scaleway's vision model from a chat set to
+    /// this computer, and not to the engine either: the turn is refused, with
+    /// a reason, before any request.
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn chat_on_this_computer_sends_no_picture_anywhere() {
+        use wiremock::matchers::any;
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        if SECRETS_CACHE.lock().unwrap().is_none() {
+            *SECRETS_CACHE.lock().unwrap() = Some(Secrets::default());
+        }
+        let app = tauri::test::mock_app();
+        let server = MockServer::start().await;
+        Mock::given(any())
+            .respond_with(ResponseTemplate::new(500))
+            .expect(0)
+            .mount(&server)
+            .await;
+        let base = format!("{}/v1", server.uri());
+        let route = ChatRoute {
+            endpoint: base.clone(),
+            key: String::new(),
+            model: "qwen3-4b".into(),
+            local: true,
+        };
+        let picture = serde_json::json!({ "role": "user", "content": [
+            { "type": "text", "text": "what is this?" },
+            { "type": "image_url", "image_url": { "url": "data:image/png;base64,AAAA" } }
+        ] });
+        let (ch, events) = capture_channel();
+        let result = run_chat(
+            app.handle().clone(),
+            local_chat_settings(&base, "qwen3-4b"),
+            route,
+            None,
+            vec![picture],
+            false,
+            false,
+            false,
+            None,
+            None,
+            ch,
+        )
+        .await;
+        assert_eq!(result.unwrap_err(), LOCAL_PICTURE_MSG);
+        let all = events.lock().unwrap().join("\n");
+        assert!(!all.contains("Mistral"), "{all}");
+        server.verify().await;
+    }
+
     // ---------- send_chat scenario tests (wiremock stands in for Scaleway) ----------
     //
     // These drive `run_chat` — the whole engine behind the send_chat command —
@@ -18702,7 +19453,7 @@ mod tests {
         let result = run_chat(
             app.handle().clone(),
             settings,
-            "test-key".into(),
+            ChatRoute::scaleway("test-key".into()),
             None,
             messages,
             web_search,
@@ -20247,6 +20998,9 @@ pub fn run() {
             delete_api_key,
             validate_key,
             check_connection,
+            get_chat_settings,
+            set_chat_settings,
+            get_chat_target,
             open_external,
             get_search_settings,
             set_search_settings,

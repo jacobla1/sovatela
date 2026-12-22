@@ -139,7 +139,8 @@
       // used to be forced in front of anyone who had not yet dismissed it,
       // which put a document between the user and the thing they opened the
       // app to do. It is a button in the header, and Quick start covers setup.
-      hasKey = await invoke("has_api_key");
+      // Chat on this computer needs no Scaleway key, so it counts as set up.
+      hasKey = (await invoke("get_chat_target"))?.ready || (await invoke("has_api_key"));
       // A fresh install lands on the illustrated splash, which answers "what
       // will this take?" before asking for anything. It leads into Quick start;
       // the key form itself is one step further in, under Settings.
