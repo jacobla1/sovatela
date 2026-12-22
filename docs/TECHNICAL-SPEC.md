@@ -614,7 +614,6 @@ checkout is a superset and is not part of the repository.
   unfamiliar but harmless field will be refused too. Both checks will decline
   some legitimate corporate templates — a hyperlink in a slide master is
   enough — and are the trade worth revisiting first if they prove annoying
-- Custom image endpoint requests are not cancellable
 - Project reference files are never compacted
 - Orphaned assets if a conversation file is deleted outside the app
 - `nom v1.2.4` future-incompatibility warning (transitive)

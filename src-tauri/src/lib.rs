@@ -1224,6 +1224,8 @@ struct AppSettings {
     #[serde(default)]
     image_model: String, // model name to send (e.g. "flux" for a LiteLLM proxy)
     #[serde(default)]
+    image_size: String, // custom endpoint on this computer: "512" | "768" | "1024"; empty = suited to this computer
+    #[serde(default)]
     image_provider: String, // "ionos" (FLUX.2 klein) | "regolo" (Qwen-Image) | "bfl" (FLUX) | "ovh" (SDXL) | "custom" (OpenAI-images endpoint)
     #[serde(default)]
     bfl_key: String, // Black Forest Labs API key (native provider)
@@ -1538,23 +1540,44 @@ fn endpoint_client() -> Result<reqwest::Client, String> {
     static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
         std::sync::OnceLock::new();
     CLIENT
-        .get_or_init(|| {
-            reqwest::Client::builder()
-                .connect_timeout(std::time::Duration::from_secs(15))
-                .read_timeout(std::time::Duration::from_secs(120))
-                .redirect(reqwest::redirect::Policy::custom(|attempt| {
-                    if attempt.previous().len() >= 5 {
-                        return attempt.error("too many redirects");
-                    }
-                    match endpoint_transport_ok(attempt.url().as_str()) {
-                        Ok(()) => attempt.follow(),
-                        Err(e) => attempt.error(e),
-                    }
-                }))
-                .build()
-                .map_err(|e| format!("could not start the network client ({e})"))
-        })
+        .get_or_init(|| endpoint_client_built(ENDPOINT_WAIT))
         .clone()
+}
+
+/// The same client for an image engine on this computer, which waits longer
+/// for an answer. A picture made on the computer's own graphics chip takes
+/// minutes, not seconds: FLUX.2 [klein] 4B at 1024 × 1024 took about three
+/// minutes on an M3 Mac with 8 GB, measured 2026-12-22, and the two-minute
+/// wait every endpoint had failed it every time.
+fn local_engine_client() -> Result<reqwest::Client, String> {
+    static CLIENT: std::sync::OnceLock<Result<reqwest::Client, String>> =
+        std::sync::OnceLock::new();
+    CLIENT
+        .get_or_init(|| endpoint_client_built(LOCAL_ENGINE_WAIT))
+        .clone()
+}
+
+/// How long an endpoint may stay silent before the request fails.
+const ENDPOINT_WAIT: std::time::Duration = std::time::Duration::from_secs(120);
+/// The same for an image engine on this computer (`local_engine_client`).
+const LOCAL_ENGINE_WAIT: std::time::Duration = std::time::Duration::from_secs(600);
+
+/// Both clients above: no redirect out of what `endpoint_transport_ok` accepts.
+fn endpoint_client_built(wait: std::time::Duration) -> Result<reqwest::Client, String> {
+    reqwest::Client::builder()
+        .connect_timeout(std::time::Duration::from_secs(15))
+        .read_timeout(wait)
+        .redirect(reqwest::redirect::Policy::custom(|attempt| {
+            if attempt.previous().len() >= 5 {
+                return attempt.error("too many redirects");
+            }
+            match endpoint_transport_ok(attempt.url().as_str()) {
+                Ok(()) => attempt.follow(),
+                Err(e) => attempt.error(e),
+            }
+        }))
+        .build()
+        .map_err(|e| format!("could not start the network client ({e})"))
 }
 
 /// May a bearer token, a search query, or an image prompt be sent to this
@@ -1586,19 +1609,7 @@ fn endpoint_transport_ok(url: &str) -> Result<(), String> {
     match parsed.scheme() {
         "https" => Ok(()),
         "http" => {
-            let host = parsed
-                .host_str()
-                .unwrap_or_default()
-                .trim_start_matches('[')
-                .trim_end_matches(']')
-                .to_lowercase();
-            let loopback = host == "localhost"
-                || host.ends_with(".localhost")
-                || host
-                    .parse::<std::net::IpAddr>()
-                    .map(|ip| ip.is_loopback())
-                    .unwrap_or(false);
-            if loopback {
+            if host_is_this_machine(&parsed) {
                 Ok(())
             } else {
                 Err(format!(
@@ -1614,6 +1625,33 @@ fn endpoint_transport_ok(url: &str) -> Result<(), String> {
             "{raw} uses {other}://, which this app will not send credentials over. Use https://."
         )),
     }
+}
+
+/// Does this address name the machine Sovatela runs on: `localhost`,
+/// `*.localhost`, or a loopback literal? The one rule behind both plain-http
+/// acceptance above and the longer wait and smaller default picture size for an
+/// image engine on this computer.
+fn host_is_this_machine(parsed: &reqwest::Url) -> bool {
+    let host = parsed
+        .host_str()
+        .unwrap_or_default()
+        .trim_start_matches('[')
+        .trim_end_matches(']')
+        .to_lowercase();
+    host == "localhost"
+        || host.ends_with(".localhost")
+        || host
+            .parse::<std::net::IpAddr>()
+            .map(|ip| ip.is_loopback())
+            .unwrap_or(false)
+}
+
+/// `host_is_this_machine` for a stored address, http or https. Anything that
+/// does not parse is not this machine.
+fn endpoint_is_this_machine(url: &str) -> bool {
+    reqwest::Url::parse(url.trim())
+        .map(|u| matches!(u.scheme(), "http" | "https") && host_is_this_machine(&u))
+        .unwrap_or(false)
 }
 
 /// So when the origin changes and no replacement is supplied, the stored token
@@ -1722,6 +1760,16 @@ struct ImageSettings {
     token: String,
     #[serde(default)]
     model: String,
+    /// The custom endpoint's picture size when it is on this computer:
+    /// "512", "768", "1024", or empty for the size suited to this computer.
+    #[serde(default)]
+    size: String,
+    /// Read-only: the size suited to this computer, and the memory it was
+    /// judged from, in whole GB (0 if it could not be read).
+    #[serde(default)]
+    size_suggested: u32,
+    #[serde(default)]
+    memory_gb: u32,
     #[serde(default)]
     bfl_key_set: bool,
     #[serde(default)]
@@ -1784,6 +1832,7 @@ async fn get_image_settings(app: tauri::AppHandle) -> Result<ImageSettings, Stri
     // Computed before the struct literal moves fields out of `s`.
     let provider_resolved = resolve_image_provider(&s).to_string();
     let configured = image_is_configured(&s, &sec);
+    let memory = total_memory_bytes();
     Ok(ImageSettings {
         provider: s.image_provider,
         bfl_key: String::new(),
@@ -1794,6 +1843,9 @@ async fn get_image_settings(app: tauri::AppHandle) -> Result<ImageSettings, Stri
         url: s.image_url,
         token: String::new(),
         model: s.image_model,
+        size: s.image_size,
+        size_suggested: suggested_local_image_size(memory),
+        memory_gb: memory.map_or(0, |b| (b / GIB) as u32),
         bfl_key_set: !sec.bfl_key.trim().is_empty(),
         ovh_key_set: !sec.ovh_key.trim().is_empty(),
         ionos_key_set: !sec.ionos_key.trim().is_empty(),
@@ -1810,6 +1862,7 @@ async fn set_image_settings(app: tauri::AppHandle, settings: ImageSettings) -> R
     // as `set_search_settings` above. A rejected address must never leave a
     // replacement token stored against the address it is replacing.
     endpoint_transport_ok(&settings.url)?;
+    let size = checked_local_image_size(&settings.size)?;
 
     let mut s = load_settings(&app)?;
     let keep_token = token_survives_url_change(&s.image_url, &settings.url, &settings.token);
@@ -1855,7 +1908,109 @@ async fn set_image_settings(app: tauri::AppHandle, settings: ImageSettings) -> R
     s.bfl_model = settings.bfl_model;
     s.image_url = settings.url;
     s.image_model = settings.model;
+    s.image_size = size;
     save_settings(&app, &s)
+}
+
+// ---------- Picture size for an image engine on this computer ----------
+
+/// The square sizes offered for an engine on this computer. An endpoint
+/// elsewhere is always asked for 1024 × 1024, as before.
+const LOCAL_IMAGE_SIZES: [u32; 3] = [512, 768, 1024];
+const GIB: u64 = 1 << 30;
+
+/// A stored picture-size choice: empty (suited to this computer) or one of
+/// `LOCAL_IMAGE_SIZES`. Anything else is refused before it is saved.
+fn checked_local_image_size(raw: &str) -> Result<String, String> {
+    let size = raw.trim();
+    if size.is_empty() || LOCAL_IMAGE_SIZES.iter().any(|n| n.to_string() == size) {
+        Ok(size.to_string())
+    } else {
+        Err(format!(
+            "{size} is not a picture size Sovatela offers. Choose 512, 768 or 1024."
+        ))
+    }
+}
+
+/// The size suited to a computer with this much memory.
+///
+/// Memory is what decides whether a local model fits at all, and it is the
+/// one thing every platform reports. Measured on an M3 Mac with 8 GB,
+/// 2026-12-22, FLUX.2 [klein] 4B, 4 steps: 512 × 512 took 54 s, 768 × 768
+/// took 75 s, and 1024 × 1024 took 180 s, with 1.7 GB swapped; at 1024 the
+/// decoder only fitted in tiles. So 8 GB gets 768, 1024 waits for 24 GB (where
+/// machines usually have the larger chips too), and less than 8 GB, or memory
+/// that could not be read, gets 512. A guess, said so in Settings, and the user
+/// can choose otherwise.
+fn suggested_local_image_size(memory_bytes: Option<u64>) -> u32 {
+    // Whole GB, rounded: an 8 GB machine may report a little under 8 GiB.
+    match memory_bytes.map(|b| (b + GIB / 2) / GIB) {
+        Some(gb) if gb >= 24 => 1024,
+        Some(gb) if gb >= 8 => 768,
+        _ => 512,
+    }
+}
+
+/// The size to ask the custom endpoint for. 1024 for anything not on this
+/// computer; for this computer, the stored choice, or the suggested size.
+fn custom_image_size(s: &AppSettings, memory_bytes: Option<u64>) -> u32 {
+    if !endpoint_is_this_machine(&s.image_url) {
+        return 1024;
+    }
+    s.image_size
+        .trim()
+        .parse::<u32>()
+        .ok()
+        .filter(|n| LOCAL_IMAGE_SIZES.contains(n))
+        .unwrap_or_else(|| suggested_local_image_size(memory_bytes))
+}
+
+/// Physical memory, or `None` if the system would not say. Read on this
+/// machine and used only to suggest a picture size; it is sent nowhere.
+#[cfg(target_os = "macos")]
+fn total_memory_bytes() -> Option<u64> {
+    let mut bytes: u64 = 0;
+    let mut len = std::mem::size_of::<u64>();
+    // SAFETY: the name is NUL-terminated, and `bytes`/`len` describe a u64
+    // buffer of exactly the size sysctl is told.
+    let rc = unsafe {
+        libc::sysctlbyname(
+            c"hw.memsize".as_ptr(),
+            (&mut bytes as *mut u64).cast(),
+            &mut len,
+            std::ptr::null_mut(),
+            0,
+        )
+    };
+    (rc == 0 && len == std::mem::size_of::<u64>() && bytes > 0).then_some(bytes)
+}
+
+#[cfg(target_os = "linux")]
+fn total_memory_bytes() -> Option<u64> {
+    // SAFETY: `sysinfo` fills the struct it is given and nothing else.
+    let mut info: libc::sysinfo = unsafe { std::mem::zeroed() };
+    if unsafe { libc::sysinfo(&mut info) } != 0 {
+        return None;
+    }
+    let bytes = (info.totalram as u64).checked_mul(info.mem_unit.max(1) as u64)?;
+    (bytes > 0).then_some(bytes)
+}
+
+#[cfg(target_os = "windows")]
+fn total_memory_bytes() -> Option<u64> {
+    use windows::Win32::System::SystemInformation::{GlobalMemoryStatusEx, MEMORYSTATUSEX};
+    let mut status = MEMORYSTATUSEX {
+        dwLength: std::mem::size_of::<MEMORYSTATUSEX>() as u32,
+        ..Default::default()
+    };
+    // SAFETY: `dwLength` is set as the function requires.
+    unsafe { GlobalMemoryStatusEx(&mut status) }.ok()?;
+    (status.ullTotalPhys > 0).then_some(status.ullTotalPhys)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux", target_os = "windows")))]
+fn total_memory_bytes() -> Option<u64> {
+    None
 }
 
 // ---------- Chat-history recording settings (toggle + storage location) ----------
@@ -3487,13 +3642,33 @@ async fn custom_image_generate(s: &AppSettings, prompt: &str) -> Result<String, 
     // As in `searxng_search`: the stored setting is checked again at the point
     // the prompt and the token actually leave the machine.
     endpoint_transport_ok(&s.image_url)?;
-    let client = endpoint_client()?;
+    // An engine on this computer gets a longer wait and the size suited to the
+    // computer (`custom_image_size`); one elsewhere is asked for 1024 × 1024
+    // within the usual wait, as before.
+    let on_this_machine = endpoint_is_this_machine(&s.image_url);
+    let client = if on_this_machine {
+        local_engine_client()?
+    } else {
+        endpoint_client()?
+    };
+    let side = custom_image_size(s, total_memory_bytes());
     let mut body = serde_json::json!({
         "prompt": prompt,
         "n": 1,
-        "size": "1024x1024",
+        "size": format!("{side}x{side}"),
         "response_format": "b64_json"
     });
+    let waited_too_long = |e: &reqwest::Error| {
+        if on_this_machine && e.is_timeout() {
+            format!(
+                "The picture engine on this computer gave no answer within {} minutes. \
+                 A smaller picture size (Settings → Image generation) is much quicker.",
+                LOCAL_ENGINE_WAIT.as_secs() / 60
+            )
+        } else {
+            e.to_string()
+        }
+    };
     if !s.image_model.trim().is_empty() {
         body["model"] = serde_json::Value::String(s.image_model.trim().to_string());
     }
@@ -3507,7 +3682,7 @@ async fn custom_image_generate(s: &AppSettings, prompt: &str) -> Result<String, 
     }) {
         req = req.bearer_auth(token);
     }
-    let resp = req.send().await.map_err(|e| e.to_string())?;
+    let resp = req.send().await.map_err(|e| waited_too_long(&e))?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = read_error_text(resp).await;
@@ -3683,7 +3858,10 @@ async fn generate_image(
         if !references.is_empty() {
             return Err(REFERENCE_UNSUPPORTED.into());
         }
-        let image = custom_image_generate(&s, &prompt).await?;
+        // Stop works during the wait, which can be minutes for an engine on
+        // this computer. It ends Sovatela's request; the engine may finish the
+        // picture anyway, and nobody receives it.
+        let image = until_cancelled(&cancel, custom_image_generate(&s, &prompt)).await?;
         usage::record_image("custom", "custom", 1);
         let model = if s.image_model.trim().is_empty() {
             "Custom endpoint".to_string()
@@ -18250,14 +18428,186 @@ mod tests {
         assert!(out.unwrap().contains("A result"));
     }
 
+    // ---------- An image engine on this computer: size and wait ----------
+
+    #[test]
+    fn which_addresses_are_this_computer() {
+        for url in [
+            "http://localhost:1234/v1/images/generations",
+            "http://LOCALHOST:1234/",
+            "https://localhost/",
+            "http://sd.localhost:8080/",
+            "http://127.0.0.1:1234/v1/images/generations",
+            "http://127.1.2.3/",
+            "http://[::1]:1234/",
+            "  http://127.0.0.1:1234/  ",
+        ] {
+            assert!(
+                endpoint_is_this_machine(url),
+                "{url} should be this computer"
+            );
+        }
+        for url in [
+            "",
+            "not a url",
+            "https://api.regolo.ai/v1/images/generations",
+            "http://localhost.example.com/",
+            "http://127.0.0.1.nip.io/",
+            "http://192.168.1.20:1234/",
+            "http://[::ffff:127.0.0.1]/",
+            "ftp://localhost/",
+        ] {
+            assert!(!endpoint_is_this_machine(url), "{url} is not this computer");
+        }
+    }
+
+    #[test]
+    fn the_suggested_size_follows_memory() {
+        let gb = |n: f64| Some((n * GIB as f64) as u64);
+        assert_eq!(suggested_local_image_size(None), 512);
+        assert_eq!(suggested_local_image_size(gb(4.0)), 512);
+        // 8 GB machines may report a little under 8 GiB.
+        assert_eq!(suggested_local_image_size(gb(7.8)), 768);
+        assert_eq!(suggested_local_image_size(gb(8.0)), 768);
+        assert_eq!(suggested_local_image_size(gb(16.0)), 768);
+        assert_eq!(suggested_local_image_size(gb(23.0)), 768);
+        assert_eq!(suggested_local_image_size(gb(24.0)), 1024);
+        assert_eq!(suggested_local_image_size(gb(128.0)), 1024);
+        // Every suggestion is a size that is offered.
+        for n in [0.0, 4.0, 8.0, 16.0, 24.0, 64.0] {
+            assert!(LOCAL_IMAGE_SIZES.contains(&suggested_local_image_size(gb(n))));
+        }
+    }
+
+    #[test]
+    fn the_size_asked_for() {
+        let with = |url: &str, size: &str| AppSettings {
+            image_provider: "custom".into(),
+            image_url: url.into(),
+            image_size: size.into(),
+            ..Default::default()
+        };
+        let eight = Some(8 * GIB);
+        let local = "http://127.0.0.1:1234/v1/images/generations";
+        // On this computer: the choice, or the suggestion.
+        assert_eq!(custom_image_size(&with(local, ""), eight), 768);
+        assert_eq!(custom_image_size(&with(local, "512"), eight), 512);
+        assert_eq!(custom_image_size(&with(local, "1024"), eight), 1024);
+        assert_eq!(custom_image_size(&with(local, " 768 "), None), 768);
+        // A stored value that is not offered falls back to the suggestion.
+        assert_eq!(custom_image_size(&with(local, "4096"), eight), 768);
+        assert_eq!(custom_image_size(&with(local, "abc"), None), 512);
+        // Elsewhere: 1024, whatever is stored, as before this setting existed.
+        let online = "https://images.example.eu/v1/images/generations";
+        assert_eq!(custom_image_size(&with(online, ""), eight), 1024);
+        assert_eq!(custom_image_size(&with(online, "512"), None), 1024);
+    }
+
+    #[test]
+    fn only_offered_sizes_are_saved() {
+        assert_eq!(checked_local_image_size("").unwrap(), "");
+        assert_eq!(checked_local_image_size(" 1024 ").unwrap(), "1024");
+        for n in LOCAL_IMAGE_SIZES {
+            assert_eq!(
+                checked_local_image_size(&n.to_string()).unwrap(),
+                n.to_string()
+            );
+        }
+        for bad in ["256", "2048", "1024x1024", "big", "-1"] {
+            let e = checked_local_image_size(bad).unwrap_err();
+            assert!(e.contains("512, 768 or 1024"), "{bad}: {e}");
+        }
+    }
+
+    #[test]
+    fn this_computer_reports_its_memory() {
+        // Every platform Sovatela ships on can say; None only elsewhere.
+        let bytes = total_memory_bytes().expect("memory could not be read");
+        assert!(bytes >= GIB, "implausibly little memory: {bytes}");
+    }
+
+    #[test]
+    fn an_engine_on_this_computer_gets_the_longer_wait_and_stop() {
+        assert!(LOCAL_ENGINE_WAIT >= std::time::Duration::from_secs(600));
+        assert!(LOCAL_ENGINE_WAIT > ENDPOINT_WAIT);
+        let src = lib_source();
+        let body = |f: &str| {
+            let at = src.find(f).unwrap_or_else(|| panic!("{f} is gone"));
+            src[at..at + src[at..].find("\n}\n").unwrap()].to_string()
+        };
+        let local = body("\nfn local_engine_client");
+        assert!(local.contains("endpoint_client_built(LOCAL_ENGINE_WAIT)"));
+        let custom = body("\nasync fn custom_image_generate");
+        assert!(custom.contains("endpoint_is_this_machine(&s.image_url)"));
+        assert!(custom.contains("local_engine_client()"));
+        assert!(custom.contains("custom_image_size(s, total_memory_bytes())"));
+        let generate = body("\nasync fn generate_image");
+        assert!(
+            generate.contains("until_cancelled(&cancel, custom_image_generate(&s, &prompt))"),
+            "Stop no longer ends the wait for a custom endpoint"
+        );
+    }
+
+    // wiremock is a non-Windows dev-dependency: tauri's test harness will not
+    // start a test binary in headless Windows CI, so the whole group is
+    // compiled out there. The behaviour under test is OS-independent.
+    #[cfg(not(target_os = "windows"))]
+    #[tokio::test]
+    async fn an_engine_on_this_computer_is_asked_for_the_chosen_size() {
+        use wiremock::matchers::{body_partial_json, method, path};
+        use wiremock::{Mock, MockServer, ResponseTemplate};
+
+        // No Keychain in tests: the token lookup reads the cache.
+        if SECRETS_CACHE.lock().unwrap().is_none() {
+            *SECRETS_CACHE.lock().unwrap() = Some(Secrets::default());
+        }
+        let png = [0x89u8, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 0];
+        let reply = serde_json::json!({ "created": 1, "data": [{ "b64_json": BASE64_STANDARD.encode(png) }] });
+        let engine = MockServer::start().await;
+        for side in LOCAL_IMAGE_SIZES {
+            Mock::given(method("POST"))
+                .and(path("/v1/images/generations"))
+                .and(body_partial_json(
+                    serde_json::json!({ "size": format!("{side}x{side}") }),
+                ))
+                .respond_with(ResponseTemplate::new(200).set_body_json(&reply))
+                .mount(&engine)
+                .await;
+        }
+        let url = format!("{}/v1/images/generations", engine.uri());
+        assert!(
+            endpoint_is_this_machine(&url),
+            "the mock is not on loopback: {url}"
+        );
+
+        for (stored, want) in [
+            ("512", 512u32),
+            ("1024", 1024),
+            ("", suggested_local_image_size(total_memory_bytes())),
+        ] {
+            let s = AppSettings {
+                image_provider: "custom".into(),
+                image_url: url.clone(),
+                image_size: stored.into(),
+                ..Default::default()
+            };
+            let image = custom_image_generate(&s, "a lighthouse").await.unwrap();
+            assert!(image.starts_with("data:image/png;base64,"));
+            let sent = engine.received_requests().await.unwrap();
+            let body: serde_json::Value =
+                serde_json::from_slice(&sent.last().unwrap().body).unwrap();
+            assert_eq!(body["size"], format!("{want}x{want}"), "stored {stored:?}");
+        }
+    }
+
     #[test]
     fn the_redirect_rule_is_the_same_rule_as_the_destination_rule() {
         // One function decides both, so a change to what may be typed cannot
         // leave what may be redirected to behind.
         let src = lib_source();
         let at = src
-            .find("\nfn endpoint_client")
-            .expect("endpoint_client is gone");
+            .find("\nfn endpoint_client_built")
+            .expect("endpoint_client_built is gone");
         let body = &src[at..at + src[at..].find("\n}\n").unwrap()];
         assert!(
             body.contains("endpoint_transport_ok"),

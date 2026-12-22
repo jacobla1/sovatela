@@ -59,6 +59,8 @@
   import {
     LOCAL_SEARX_URL,
     isLocalUrl,
+    isThisMachineUrl,
+    localImageSize,
     urlToSave as urlToSaveFor,
     resolveSearchChoice,
     credentialStore,
@@ -357,6 +359,13 @@
   let imageToken = $state("");
   let imageTokenSet = $state(false);
   let imageModel = $state("");
+  // Picture size for an image engine on this computer: "" = suited to this
+  // computer (the backend's suggestion, from its memory), or "512"/"768"/"1024".
+  let imageSize = $state("");
+  let imageSizeSuggested = $state(512);
+  let memoryGb = $state(0);
+  let imageOnThisMachine = $derived(isThisMachineUrl(imageUrl));
+  let imageSizeInUse = $derived(localImageSize(imageSize, imageSizeSuggested));
   let imageSaved = $state(false);
   let imageError = $state("");
 
@@ -374,6 +383,7 @@
           url: imageUrl.trim(),
           token: imageToken.trim(),
           model: imageModel.trim(),
+          size: imageSize,
         },
       });
       if (bflKey.trim()) bflKeySet = true;
@@ -877,6 +887,9 @@
         if (s.bfl_model) bflModel = s.bfl_model;
         if (s.url) imageUrl = s.url;
         if (s.model) imageModel = s.model;
+        imageSize = s.size || "";
+        if (s.size_suggested) imageSizeSuggested = s.size_suggested;
+        memoryGb = s.memory_gb || 0;
       })
       .catch(unread("Image generation"));
     invoke("get_history_settings")
@@ -1925,6 +1938,46 @@
           : "Bearer token your endpoint checks (if any)"}
         bind:value={imageToken} autocomplete="off" spellcheck="false" />
     </label>
+    {#if imageOnThisMachine}
+      <!-- An engine on this computer draws on its own graphics chip, which
+           takes minutes rather than seconds. The size is the main lever, and
+           what suits depends on the computer, so the backend suggests one from
+           its memory (suggested_local_image_size in lib.rs). -->
+      <label class="field">
+        <span>Picture size</span>
+        <select bind:value={imageSize} onchange={saveImage}>
+          <option value="">Suited to this computer: {imageSizeSuggested} × {imageSizeSuggested}</option>
+          <option value="512">512 × 512, quickest</option>
+          <option value="768">768 × 768</option>
+          <option value="1024">1024 × 1024, sharpest and slowest</option>
+        </select>
+      </label>
+      <p class="hint" data-testid="local-size-hint">
+        This endpoint is on this computer, so pictures are made on its own
+        graphics chip, which is much slower than an online service.
+        {#if memoryGb}
+          This computer has {memoryGb} GB of memory, so Sovatela suggests
+          {imageSizeSuggested} × {imageSizeSuggested}.
+        {:else}
+          Sovatela couldn't read how much memory this computer has, so it
+          suggests the smallest size.
+        {/if}
+        {#if imageSizeSuggested < 1024}
+          You can choose 1024 × 1024 for sharper pictures if you're willing to
+          wait longer.
+        {/if}
+        For example, on an M3 Mac with 8 GB, FLUX.2 [klein] took about a minute
+        at 512 × 512, 75 seconds at 768 × 768 and 3 minutes at 1024 × 1024.
+        Sovatela waits up to 10 minutes for a picture, and Stop ends the wait.
+      </p>
+      {#if imageSizeInUse > imageSizeSuggested}
+        <p class="warn-text" data-testid="local-size-warning">
+          {imageSizeInUse} × {imageSizeInUse} is larger than suits this
+          computer. Expect each picture to take several minutes, and the
+          computer to slow down while it is made.
+        </p>
+      {/if}
+    {/if}
   {/if}
   </div>
 

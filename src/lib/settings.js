@@ -8,6 +8,37 @@ export function isLocalUrl(u) {
   return /^https?:\/\/(localhost|127\.0\.0\.1)/i.test((u || "").trim());
 }
 
+// True when an endpoint address names this computer: localhost, *.localhost,
+// 127.x.x.x or [::1], over http or https. The same rule as the backend's
+// `endpoint_is_this_machine` (src-tauri/src/lib.rs), which is what decides; the
+// page uses this only to show the picture-size choice while the address is
+// typed. Stricter than isLocalUrl above, which "http://localhost.example.com"
+// also satisfies.
+export function isThisMachineUrl(u) {
+  let url;
+  try {
+    url = new URL((u || "").trim());
+  } catch {
+    return false;
+  }
+  if (url.protocol !== "http:" && url.protocol !== "https:") return false;
+  const host = url.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (host === "localhost" || host.endsWith(".localhost")) return true;
+  if (host === "::1") return true;
+  return /^127\.\d{1,3}\.\d{1,3}\.\d{1,3}$/.test(host);
+}
+
+// The picture sizes offered for an image engine on this computer, smallest
+// first. Matches LOCAL_IMAGE_SIZES in src-tauri/src/lib.rs.
+export const LOCAL_IMAGE_SIZES = [512, 768, 1024];
+
+// The size a custom endpoint on this computer is asked for: the saved choice,
+// or the size the backend suggests for this computer.
+export function localImageSize(saved, suggested) {
+  const n = Number(saved);
+  return LOCAL_IMAGE_SIZES.includes(n) ? n : suggested || 512;
+}
+
 // The URL to persist for the current search choice. Staan ignores the URL, so
 // the shared address is kept on file rather than wiped.
 export function urlToSave(searchChoice, localUrl, sharedUrl) {

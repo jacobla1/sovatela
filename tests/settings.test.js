@@ -1,5 +1,8 @@
 import { describe, it, expect } from "vitest";
 import {
+  isThisMachineUrl,
+  localImageSize,
+  LOCAL_IMAGE_SIZES,
   LOCAL_SEARX_URL,
   isLocalUrl,
   urlToSave,
@@ -97,5 +100,43 @@ describe("platformFamily", () => {
     // wrong is recoverable, showing nothing is not.
     expect(platformFamily("")).toBe("linux");
     expect(platformFamily(undefined)).toBe("linux");
+  });
+});
+
+// The same cases as the backend's which_addresses_are_this_computer
+// (src-tauri/src/lib.rs). The backend decides; this only shows the size choice.
+describe("isThisMachineUrl", () => {
+  it.each([
+    "http://localhost:1234/v1/images/generations",
+    "http://LOCALHOST:1234/",
+    "https://localhost/",
+    "http://sd.localhost:8080/",
+    "http://127.0.0.1:1234/v1/images/generations",
+    "http://127.1.2.3/",
+    "http://[::1]:1234/",
+    "  http://127.0.0.1:1234/  ",
+  ])("%s is this computer", (u) => expect(isThisMachineUrl(u)).toBe(true));
+  it.each([
+    "",
+    "not a url",
+    "https://api.regolo.ai/v1/images/generations",
+    "http://localhost.example.com/",
+    "http://127.0.0.1.nip.io/",
+    "http://192.168.1.20:1234/",
+    "http://[::ffff:127.0.0.1]/",
+    "ftp://localhost/",
+  ])("%s is not", (u) => expect(isThisMachineUrl(u)).toBe(false));
+});
+
+describe("localImageSize", () => {
+  it("uses the saved choice, else the suggestion", () => {
+    expect(localImageSize("1024", 768)).toBe(1024);
+    expect(localImageSize("512", 768)).toBe(512);
+    expect(localImageSize("", 768)).toBe(768);
+    expect(localImageSize("4096", 768)).toBe(768);
+    expect(localImageSize("", 0)).toBe(512);
+  });
+  it("offers the backend's sizes", () => {
+    expect(LOCAL_IMAGE_SIZES).toEqual([512, 768, 1024]);
   });
 });

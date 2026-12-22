@@ -128,6 +128,63 @@ describe("KeyPage (settings mode)", () => {
     );
   });
 
+  it("offers a picture size for an engine on this computer, and warns past the suggestion", async () => {
+    invoke.mockImplementation((cmd) =>
+      Promise.resolve(
+        cmd === "get_image_settings"
+          ? {
+              provider: "custom",
+              url: "http://127.0.0.1:1234/v1/images/generations",
+              size: "",
+              size_suggested: 768,
+              memory_gb: 8,
+            }
+          : cmd in canned
+            ? canned[cmd]
+            : null,
+      ),
+    );
+    const { container } = render(KeyPage, { props: { mode: "settings" } });
+    const hint = await screen.findByTestId("local-size-hint");
+    expect(hint.textContent).toMatch(/8 GB of memory, so Sovatela suggests\s+768 × 768/);
+    expect(hint.textContent).toMatch(/choose 1024 × 1024 for sharper pictures/);
+    expect(hint.textContent).toMatch(/waits up to 10 minutes/);
+    expect(screen.queryByTestId("local-size-warning")).toBeNull();
+
+    // Choosing 1024 saves it at once and says what it costs.
+    invoke.mockClear();
+    const select = container.querySelector("select");
+    expect(select.options[0].textContent).toMatch(/Suited to this computer: 768 × 768/);
+    await fireEvent.change(select, { target: { value: "1024" } });
+    expect(invoke).toHaveBeenCalledWith(
+      "set_image_settings",
+      expect.objectContaining({ settings: expect.objectContaining({ size: "1024" }) }),
+    );
+    expect((await screen.findByTestId("local-size-warning")).textContent).toMatch(
+      /several minutes/,
+    );
+
+    // An endpoint elsewhere has no size choice: it is asked for 1024 × 1024.
+    const url = container.querySelector('input[type="url"]');
+    await fireEvent.input(url, { target: { value: "https://images.example.eu/v1/images/generations" } });
+    expect(screen.queryByTestId("local-size-hint")).toBeNull();
+  });
+
+  it("suggests the smallest size when memory could not be read", async () => {
+    invoke.mockImplementation((cmd) =>
+      Promise.resolve(
+        cmd === "get_image_settings"
+          ? { provider: "custom", url: "http://localhost:1234/v1/images/generations", size_suggested: 512, memory_gb: 0 }
+          : cmd in canned
+            ? canned[cmd]
+            : null,
+      ),
+    );
+    render(KeyPage, { props: { mode: "settings" } });
+    const hint = await screen.findByTestId("local-size-hint");
+    expect(hint.textContent).toMatch(/couldn't read how much memory/);
+  });
+
   it("lists Regolo, then IONOS, and saves the IONOS token", async () => {
     const { container } = render(KeyPage, { props: { mode: "settings" } });
     await screen.findByText(/Connected/);

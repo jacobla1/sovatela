@@ -1,5 +1,22 @@
 # Changelog
 
+## Unreleased
+
+- **Pictures made on your own computer.** A picture engine running on the
+  computer itself, such as stable-diffusion.cpp with FLUX.2 [klein] 4B,
+  takes minutes rather than seconds, and Sovatela gave up on every endpoint
+  after two minutes. When the custom endpoint's address is on this computer
+  (`localhost` or `127.0.0.1`), Sovatela now waits up to 10 minutes, and
+  *Stop* ends the wait (it could not stop a custom endpoint before). Such an
+  endpoint also gets a *Picture size* choice, with a default that suits the
+  computer: 768 × 768 from 8 GB of memory, 1024 × 1024 from 24 GB, and
+  512 × 512 below 8 GB or if the memory can't be read. Settings says why, and
+  that 1024 × 1024 is there for sharper pictures at the cost of a longer
+  wait. Measured on an M3 Mac with 8 GB: about a minute at 512 × 512, 75
+  seconds at 768 × 768 and 3 minutes at 1024 × 1024. Sovatela reads the
+  amount of memory on the computer only to make this suggestion, and sends
+  it nowhere. Endpoints elsewhere are unchanged: two minutes, 1024 × 1024.
+
 ## 1.10.9 — 2026-12-08
 
 - **Regolo: European pictures for everyone.** IONOS sells only to
