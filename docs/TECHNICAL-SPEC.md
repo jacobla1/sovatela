@@ -530,6 +530,43 @@ can go to Scaleway while chat is set to this computer; the address must be on
 this computer, and the interface says what still leaves it (search, page reads).
 The tests are `chat_on_this_computer_*` in `src-tauri/src/lib.rs`.
 
+The third choice, `chat_provider = "builtin"`, is the engine Sovatela runs
+itself (`src-tauri/src/local_engine.rs`, Macs with Apple silicon). It has no
+fixed address: `builtin_route` starts the engine on a free loopback port with
+a fresh key and returns a `ChatRoute` for it, so everything above applies to it
+unchanged. The catalogue (`CATALOG`, `ENGINE`) pins each download's address,
+size and SHA-256; the sandbox profile is written per start by
+`sandbox_profile`. `builtin_model` and `local_models_dir` are the settings; the
+commands are `get_builtin_engine`, `download_builtin_model`,
+`cancel_builtin_download`, `remove_builtin_model`, `choose_models_dir`,
+`use_default_models_dir` and `stop_builtin_engine`. `find_chat_engines` asks the
+fixed loopback addresses in `local_engine::CANDIDATES`, and `list_chat_models`
+an address that passes the chat address rule. Three tests run by hand reach the
+network or need the downloads: `local_engine::tests::the_built_in_engine_runs_sandboxed`
+(needs `SOVATELA_TEST_ENGINE_ROOT` and `SOVATELA_TEST_MODELS`),
+`the_built_in_engine_reads_a_picture_sandboxed` (also `SOVATELA_TEST_PICTURE`
+and `SOVATELA_TEST_PICTURE_TEXT`) and `catalogue_downloads_stay_on_allowed_hosts`.
+
+A catalogue model with a `projector` reads pictures: the file is downloaded
+after the model (stage `"reader"`), checked the same way, named in the sandbox
+profile as one more read-only literal and passed as `--mmproj`.
+`local_engine::recommended` preselects `DEFAULT_MODEL` (Ministral 3 3B) wherever
+it fits. `ChatRoute.pictures` says the route's model reads pictures (a picture
+model in the built-in engine, or `local_chat_pictures` for an engine the user
+runs); such a route gets the picture and never the Scaleway vision model. With
+`pictures_on_this_computer`, `read_pictures_here` replaces each picture for a
+route that can't read it (GLM, or a text-only engine the user runs) with a
+picture model's reading (`replace_pictures`, `READ_PICTURE_PROMPT`), cached in
+memory by model and picture (`PICTURE_READINGS`); failure stops the turn. For
+every local route `join_system_messages` sends one system message first, and
+`add_instruction` joins instructions into it, because Ministral 3's template
+refuses a system message anywhere else and a user message after a tool result.
+
+`ask_before_web` puts a native dialog (`confirm_outbound`) in front of each
+`web_search` and `fetch_page` call; with it on, `fetch_page_on_one_site`
+refuses a redirect to another site. Tested by
+`asking_before_the_web_sends_nothing_unapproved`.
+
 ---
 
 ## 6. Build and release

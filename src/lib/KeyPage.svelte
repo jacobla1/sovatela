@@ -283,6 +283,19 @@
   let searchError = $state("");
   let testingSearch = $state(false);
   let testResult = $state(null); // { ok, text } | null
+  // Ask in a native dialog before each search and page read.
+  let askBeforeWeb = $state(false);
+
+  async function setAskBeforeWeb(on) {
+    askBeforeWeb = on;
+    searchError = "";
+    try {
+      await invoke("set_ask_before_web", { on });
+    } catch (e) {
+      askBeforeWeb = !on;
+      searchError = `The setting was not saved: ${e?.message ?? e}`;
+    }
+  }
 
   async function saveSearch() {
     testResult = null;
@@ -370,7 +383,7 @@
   let imageError = $state("");
 
   // ---------- Chat model: GLM on Scaleway, or a model on this computer ----------
-  let chatProvider = $state("scaleway"); // "scaleway" | "local"
+  let chatProvider = $state("scaleway"); // "scaleway" | "builtin" | "local"
   let chatUrl = $state("");
   let chatModel = $state("");
   let chatKey = $state(""); // write-only, like every key
@@ -378,6 +391,8 @@
   let chatSaved = $state(false);
   let chatError = $state("");
   let chatStatus = $state(""); // the connection check's answer after a save
+  let chatLocalPictures = $state(false); // the engine the user runs reads pictures
+  let picturesHere = $state(false); // read pictures with a model Sovatela runs
   const chatUrlOnThisMachine = $derived(isThisMachineUrl(chatUrl));
   const CHAT_STATUS = {
     ok: "Connected to the model on this computer.",
@@ -386,6 +401,103 @@
     offline: "Nothing answered at this address. Is the engine running?",
     setup: "Fill in the address and the model name.",
   };
+
+  // Finding an engine on this computer, and the models it offers.
+  let finding = $state(false);
+  let foundEngines = $state(null); // null until looked; then a list
+  let chatModels = $state([]); // what the engine at chatUrl offers
+  let listingModels = $state(false);
+  let modelsError = $state("");
+
+  async function findEngines() {
+    finding = true;
+    foundEngines = null;
+    try {
+      foundEngines = (await invoke("find_chat_engines")) ?? [];
+    } catch (e) {
+      chatError = `Could not look for engines: ${e?.message ?? e}`;
+    } finally {
+      finding = false;
+    }
+  }
+
+  function pickModelFrom(list) {
+    chatModels = list ?? [];
+    if (chatModels.length && !chatModels.includes(chatModel)) chatModel = chatModels[0];
+  }
+
+  function useEngine(engine) {
+    chatUrl = engine.url;
+    pickModelFrom(engine.models);
+    modelsError = engine.needs_key
+      ? "This engine wants a key. Enter the key it was started with, then press Show models."
+      : "";
+  }
+
+  async function listModels() {
+    listingModels = true;
+    modelsError = "";
+    try {
+      pickModelFrom(
+        await invoke("list_chat_models", { url: chatUrl.trim(), key: chatKey.trim() }),
+      );
+    } catch (e) {
+      modelsError = String(e?.message ?? e);
+    } finally {
+      listingModels = false;
+    }
+  }
+
+  // The engine Sovatela runs itself (Macs with Apple silicon).
+  let builtin = $state(null); // get_builtin_engine's answer
+  let builtinModel = $state("");
+  let download = $state(null); // { stage, done, total } while downloading
+  let downloadError = $state("");
+
+  async function loadBuiltin() {
+    try {
+      builtin = await invoke("get_builtin_engine");
+      if (builtin && !builtinModel) builtinModel = builtin.selected;
+    } catch (e) {
+      downloadError = `Could not read the built-in engine's state: ${e?.message ?? e}`;
+    }
+  }
+
+  async function selectBuiltinModel(id) {
+    builtinModel = id;
+    await saveChat();
+    await loadBuiltin();
+  }
+
+  async function downloadBuiltin(modelId = builtinModel) {
+    downloadError = "";
+    download = { stage: "engine", done: 0, total: 0 };
+    const progress = new Channel();
+    progress.onmessage = (ev) => {
+      if (ev?.type === "Progress") download = ev.data;
+    };
+    try {
+      await invoke("download_builtin_model", { modelId, onProgress: progress });
+    } catch (e) {
+      downloadError = String(e?.message ?? e);
+    } finally {
+      download = null;
+      await loadBuiltin();
+    }
+  }
+
+  async function builtinAction(cmd, args) {
+    downloadError = "";
+    try {
+      await invoke(cmd, args);
+    } catch (e) {
+      downloadError = String(e?.message ?? e);
+    }
+    await loadBuiltin();
+  }
+
+  const gb = (bytes) => (bytes / 1e9).toFixed(1);
+  const selectedBuiltin = $derived(builtin?.models?.find((m) => m.id === builtinModel));
 
   async function saveChat() {
     chatError = "";
@@ -397,6 +509,9 @@
           url: chatUrl.trim(),
           model: chatModel.trim(),
           key: chatKey.trim(),
+          builtin_model: builtinModel,
+          local_pictures: chatLocalPictures,
+          pictures_here: picturesHere,
         },
       });
       if (chatKey.trim()) chatKeySet = true;
@@ -412,10 +527,23 @@
   }
 
   // The choice takes effect at once, as the image provider's does.
-  function selectChatProvider(p) {
+  async function selectChatProvider(p) {
     chatProvider = p;
-    saveChat();
+    await saveChat();
+    if (p === "builtin" || picturesHere) await loadBuiltin();
   }
+
+  async function setPicturesHere(on) {
+    picturesHere = on;
+    await saveChat();
+    if (on) await loadBuiltin();
+  }
+
+  // The picture model that reads pictures for another chat model, and the
+  // one offered when none is downloaded.
+  const pictureReader = $derived(builtin?.models?.find((m) => m.id === builtin?.picture_reader));
+  const pictureOffer = $derived(builtin?.models?.find((m) => m.id === builtin?.picture_offer));
+  const STAGE = { engine: "the engine", model: "the model", reader: "its picture reader" };
 
   async function saveImage() {
     imageError = "";
@@ -913,12 +1041,19 @@
     invoke("get_chat_settings")
       .then((s) => {
         if (!s) return;
-        chatProvider = s.provider === "local" ? "local" : "scaleway";
+        chatProvider = ["local", "builtin"].includes(s.provider) ? s.provider : "scaleway";
         chatUrl = s.url || "";
         chatModel = s.model || "";
         chatKeySet = !!s.key_set;
+        if (s.builtin_model) builtinModel = s.builtin_model;
+        chatLocalPictures = !!s.local_pictures;
+        picturesHere = !!s.pictures_here;
+        if (chatProvider === "builtin" || picturesHere) loadBuiltin();
       })
       .catch(unread("Chat model"));
+    invoke("get_ask_before_web")
+      .then((on) => (askBeforeWeb = !!on))
+      .catch(unread("Web search"));
     invoke("get_search_settings")
       .then((s) => {
         if (!s) return;
@@ -1346,6 +1481,23 @@
     location does not limit where pages are fetched.
   </p>
 
+  <label class="toggle-row">
+    <input
+      type="checkbox"
+      checked={askBeforeWeb}
+      data-testid="ask-before-web"
+      onchange={(e) => setAskBeforeWeb(e.currentTarget.checked)}
+    />
+    <span>Ask me before each search and page read</span>
+  </label>
+  <p class="hint">
+    Sovatela then shows each search, with who receives it, and each page
+    address before it leaves this computer, and you choose whether it goes.
+    A site that sends Sovatela on to another site isn't followed without
+    asking again. Useful when search terms could be sensitive, or when chat is
+    on this computer and the web is the only thing that leaves it.
+  </p>
+
   <div class="provider-toggle">
     <label>
       <input type="radio" name="search-provider" value="linkup"
@@ -1562,26 +1714,69 @@
       {MODEL_NAME} on Scaleway — a large model in Paris, under EU jurisdiction (default)
     </label>
     <label>
+      <input type="radio" name="chat-provider" value="builtin"
+        checked={chatProvider === "builtin"} onchange={() => selectChatProvider("builtin")} />
+      A model Sovatela runs on this computer — downloaded once, run in a sandbox
+    </label>
+    <label>
       <input type="radio" name="chat-provider" value="local"
         checked={chatProvider === "local"} onchange={() => selectChatProvider("local")} />
-      A model on this computer — an engine you run yourself, such as llama.cpp's llama-server
+      An engine you run yourself on this computer — such as llama.cpp, LM Studio, Jan or Ollama
     </label>
   </div>
-  {#if chatProvider === "local"}
+  {#if chatProvider !== "scaleway"}
     <p class="hint" data-testid="local-chat-hint">
       Your messages, the text of your attachments, your memory and project
-      instructions go only to this address, and so do the summaries Sovatela
-      makes of long chats. Two things still leave this computer: with web
-      search on, search terms go to your search provider and pages are read
-      from the internet. Pictures in a message aren't read, and aren't sent to
-      Scaleway instead. Nothing is billed, so Usage doesn't count local chat.
+      instructions go only to the model on this computer, and so do the
+      summaries Sovatela makes of long chats. Two things still leave this
+      computer: with web search on, search terms go to your search provider
+      and pages are read from the internet. A picture in a message is read by
+      the model if it reads pictures, and is never sent to Scaleway instead.
+      Nothing is billed, so Usage doesn't count local chat.
     </p>
     <p class="hint">
       A model that fits on a laptop is far less capable than {MODEL_NAME}. On an
       M3 Mac with 8 GB, Qwen3 4B took 15–45 seconds per step while thinking, and
-      made more mistakes with tools, slides and charts. It holds much less of a
-      conversation, so Sovatela condenses long chats sooner.
+      made more mistakes with facts, tools, slides and charts. It holds much less
+      of a conversation, so Sovatela condenses long chats sooner. Small models
+      also misread pictures: in a test, Ministral 3 3B added the VAT to a
+      receipt's total a second time. Check figures read from a picture.
     </p>
+  {/if}
+  {#if chatProvider === "builtin"}
+    {@render builtinSection()}
+  {:else if chatProvider === "local"}
+    <div class="actions">
+      <button onclick={findEngines} disabled={finding} data-testid="find-engines">
+        {finding ? "Looking…" : "Find an engine on this computer"}
+      </button>
+    </div>
+    {#if foundEngines}
+      {#if foundEngines.length === 0}
+        <p class="hint" data-testid="no-engines">
+          No engine answered at the usual addresses on this computer (llama.cpp
+          8080, LM Studio 1234, Jan 1337, Ollama 11434). Start one, or enter its
+          address below.
+        </p>
+      {:else}
+        <ul class="found-engines" data-testid="found-engines">
+          {#each foundEngines as engine (engine.url)}
+            <li>
+              <span>
+                <strong>{engine.name}</strong> at {engine.url}
+                {#if engine.needs_key}— wants a key{:else}— {engine.models.length}
+                  {engine.models.length === 1 ? "model" : "models"}{/if}
+              </span>
+              <button onclick={() => useEngine(engine)}>Use this</button>
+            </li>
+          {/each}
+        </ul>
+        <p class="hint">
+          The name is the engine that usually sits at that address; the address
+          is what Sovatela uses.
+        </p>
+      {/if}
+    {/if}
     <label class="field">
       <span>Address</span>
       <input type="url" placeholder="http://127.0.0.1:1235/v1" bind:value={chatUrl}
@@ -1594,11 +1789,6 @@
       </p>
     {/if}
     <label class="field">
-      <span>Model</span>
-      <input type="text" placeholder="e.g. qwen3-4b" bind:value={chatModel}
-        autocomplete="off" spellcheck="false" />
-    </label>
-    <label class="field">
       <span>Key</span>
       <input type="password"
         placeholder={chatKeySet
@@ -1606,6 +1796,37 @@
           : "The key the engine was started with (if any)"}
         bind:value={chatKey} autocomplete="off" spellcheck="false" />
     </label>
+    <label class="field">
+      <span>Model</span>
+      {#if chatModels.length}
+        <select bind:value={chatModel} data-testid="chat-model-select">
+          {#each chatModels as id (id)}
+            <option value={id}>{id}</option>
+          {/each}
+        </select>
+      {:else}
+        <input type="text" placeholder="e.g. qwen3-4b" bind:value={chatModel}
+          autocomplete="off" spellcheck="false" />
+      {/if}
+    </label>
+    <div class="actions">
+      <button onclick={listModels} disabled={listingModels || !chatUrl.trim()}
+        data-testid="list-models">
+        {listingModels ? "Asking…" : "Show models"}
+      </button>
+    </div>
+    {#if modelsError}
+      <p class="warn-text" data-testid="models-error">{modelsError}</p>
+    {/if}
+    <label class="toggle-row">
+      <input type="checkbox" bind:checked={chatLocalPictures} data-testid="local-pictures" />
+      <span>This model can read pictures</span>
+    </label>
+    <p class="hint">
+      Tick this only if the engine was started with the model's picture reader
+      (in llama.cpp, <code>--mmproj</code>). Otherwise a picture is refused, or
+      read by a model Sovatela runs if you turn that on below.
+    </p>
     <button class="primary" onclick={saveChat}>
       {chatSaved ? "Saved ✓" : "Save chat settings"}
     </button>
@@ -1613,8 +1834,144 @@
       <p class="hint" role="status" data-testid="local-chat-status">{chatStatus}</p>
     {/if}
   {/if}
+  {#if chatProvider === "scaleway" || (chatProvider === "local" && !chatLocalPictures)}
+    {@render picturesHereSection()}
+  {/if}
   {#if chatError}
     <p class="warn-text" role="alert">{chatError}</p>
+  {/if}
+{/snippet}
+
+{#snippet picturesHereSection()}
+  <label class="toggle-row">
+    <input type="checkbox" checked={picturesHere} data-testid="pictures-here"
+      onchange={(e) => setPicturesHere(e.currentTarget.checked)} />
+    <span>Read pictures on this computer</span>
+  </label>
+  <p class="hint" data-testid="pictures-here-hint">
+    {#if chatProvider === "scaleway"}
+      Off: a chat with a picture is answered by Mistral's vision model on
+      Scaleway, which gets the picture. On: a model Sovatela runs on this
+      computer reads the picture, and {MODEL_NAME} gets what it read as text, so
+      the picture itself never leaves this computer. A small model misreads
+      more than Mistral's does, and reading takes a few seconds per picture.
+    {:else}
+      A model Sovatela runs on this computer reads the picture, and your model
+      gets what it read as text.
+    {/if}
+  </p>
+  {#if picturesHere}
+    {#if builtin && !builtin.supported}
+      <p class="warn-text" data-testid="pictures-here-unsupported">
+        Sovatela can run a model itself only on Macs with Apple silicon, so
+        pictures can't be read on this computer.
+      </p>
+    {:else if builtin && pictureReader && builtin.engine_installed}
+      <p class="hint" role="status" data-testid="pictures-here-ready">
+        Pictures are read by {pictureReader.label.split(" — ")[0]}, downloaded ✓,
+        in the same sandbox as any model Sovatela runs.
+      </p>
+    {:else if builtin && download}
+      <p class="hint" role="status" data-testid="builtin-progress">
+        Downloading {STAGE[download.stage] ?? "the model"}
+        {#if download.total}— {gb(download.done)} of {gb(download.total)} GB
+          ({Math.floor((download.done * 100) / download.total)}%){/if}
+      </p>
+      <button onclick={() => invoke("cancel_builtin_download")}>Stop download</button>
+    {:else if builtin && (pictureReader || pictureOffer)}
+      <p class="warn-text" data-testid="pictures-here-missing">
+        Until a model that reads pictures is downloaded, a message with a
+        picture is not sent.
+      </p>
+      <button class="primary" data-testid="pictures-here-download"
+        onclick={() => downloadBuiltin((pictureReader ?? pictureOffer).id)}>
+        Download {(pictureReader ?? pictureOffer).label.split(" — ")[0]}
+        ({gb((pictureReader ?? pictureOffer).size)} GB)
+      </button>
+    {/if}
+    {#if downloadError}
+      <p class="warn-text" role="alert" data-testid="builtin-error">{downloadError}</p>
+    {/if}
+  {/if}
+{/snippet}
+
+{#snippet builtinSection()}
+  {#if builtin && !builtin.supported}
+    <p class="warn-text" data-testid="builtin-unsupported">
+      Sovatela can run a model itself on Macs with Apple silicon. On this
+      computer, use an engine you run yourself instead.
+    </p>
+  {:else if builtin}
+    <p class="hint" data-testid="builtin-hint">
+      Sovatela downloads llama.cpp's engine ({builtin.engine_version}, from
+      GitHub) and the model you choose (from Hugging Face), and keeps each only
+      if it matches the checksum built into Sovatela. Nothing from your chats
+      goes with the downloads. The engine runs in a macOS sandbox: it can't
+      reach the internet, read your files or start other programs; it answers
+      only Sovatela, with a key made fresh each time; and it stops when you quit
+      Sovatela, or after five idle minutes it gives its memory back.
+    </p>
+    <div class="provider-toggle" role="radiogroup" aria-label="Model Sovatela runs">
+      {#each builtin.models as m (m.id)}
+        <label>
+          <input type="radio" name="builtin-model" value={m.id}
+            checked={builtinModel === m.id} onchange={() => selectBuiltinModel(m.id)} />
+          {m.label} · {gb(m.size)} GB
+          {#if m.id === builtin.recommended}<strong> · suggested for this computer</strong>{/if}
+          {#if m.downloaded} · downloaded ✓{/if}
+        </label>
+        {#if !m.fits && builtinModel === m.id}
+          <p class="warn-text" data-testid="builtin-too-big">
+            This model is meant for computers with {m.memory_gb} GB or more;
+            this one has {builtin.memory_gb} GB. It may be very slow, or not start.
+          </p>
+        {/if}
+      {/each}
+    </div>
+    <p class="hint">
+      Models are kept in <code>{builtin.models_dir}</code>.
+    </p>
+    <div class="actions">
+      <button onclick={() => builtinAction("choose_models_dir")} disabled={!!download}>
+        Choose another folder…
+      </button>
+      {#if builtin.models_dir_custom}
+        <button onclick={() => builtinAction("use_default_models_dir")} disabled={!!download}>
+          Use this app's folder
+        </button>
+      {/if}
+    </div>
+    {#if download}
+      <p class="hint" role="status" data-testid="builtin-progress">
+        Downloading {STAGE[download.stage] ?? "the model"}
+        {#if download.total}— {gb(download.done)} of {gb(download.total)} GB
+          ({Math.floor((download.done * 100) / download.total)}%){/if}
+      </p>
+      <button onclick={() => invoke("cancel_builtin_download")}>Stop download</button>
+    {:else if selectedBuiltin && !(selectedBuiltin.downloaded && builtin.engine_installed)}
+      <button class="primary" onclick={() => downloadBuiltin()} data-testid="builtin-download">
+        Download {selectedBuiltin.downloaded ? "the engine" : `${gb(selectedBuiltin.size)} GB`}
+      </button>
+    {:else if selectedBuiltin}
+      <p class="hint" role="status" data-testid="builtin-ready">
+        Ready. {builtin.running
+          ? "The model is running now."
+          : "It starts with your next message, which takes a little longer than the rest."}
+      </p>
+      <div class="actions">
+        {#if builtin.running}
+          <button onclick={() => builtinAction("stop_builtin_engine")}>Stop the model now</button>
+        {/if}
+        <button class="danger" onclick={() => builtinAction("remove_builtin_model", { modelId: selectedBuiltin.id })}>
+          Delete this model…
+        </button>
+      </div>
+    {/if}
+    {#if downloadError}
+      <p class="warn-text" role="alert" data-testid="builtin-error">{downloadError}</p>
+    {/if}
+  {:else}
+    <p class="hint">Reading the built-in engine's state…</p>
   {/if}
 {/snippet}
 
@@ -2197,6 +2554,15 @@
     Pick one made for the purpose: your home folder, a folder that contains
     it, or the top of a disk is refused, and so is writing anywhere programs
     are started from at login.
+  </p>
+  <p class="hint" data-testid="workspace-search-hint">
+    The assistant can also <strong>search the text of every file</strong> in
+    the folder, PDFs and Office documents included. On a Mac it asks
+    Spotlight, the Mac's own index, so Sovatela keeps no index of its own;
+    where Spotlight hasn't indexed the folder it looks through the files
+    itself, more slowly. Either way the search stays on this computer, and
+    once the assistant has searched or read your files, it can't use the web
+    for the rest of that reply.
   </p>
   <div class="folder-row">
     <span class="folder-label">Folder</span>

@@ -192,8 +192,9 @@ data reaching a page.
 Two things constrain it.
 
 **Reading a local file closes web access for the rest of that turn.** Once
-`read_workspace_file` has run, `web_search` and `fetch_page` are withdrawn and
-refused if called anyway. Research is unaffected — search, read pages, then
+`read_workspace_file` or `search_workspace` (which returns passages from the
+files) has run, `web_search` and `fetch_page` are withdrawn and refused if
+called anyway. Research is unaffected — search, read pages, then
 read and write files — but reading a file and *then* fetching is not possible
 in one turn, and that is the direction data would leave in. The refusal says
 the rule is fixed, because an injected page's next move is to have the model
@@ -508,9 +509,14 @@ that does and does not keep on the computer:
   round, the summary that condenses a long chat, a shortened search query and
   the memory suggestions. They take one route, resolved once per request,
   rather than each looking up where to go.
-- **Pictures are refused, not rerouted.** With GLM a message with a picture is
-  answered by Mistral on Scaleway. With chat on this computer the message is
-  refused before any request, and the reason is shown.
+- **Pictures stay on this computer, or the message is refused.** With GLM a
+  message with a picture is answered by Mistral on Scaleway, unless *Read
+  pictures on this computer* is on (see below). With chat on this computer a
+  picture goes to the model only if it reads pictures: one of the picture
+  models Sovatela runs, or an engine you run that you have said reads them.
+  Otherwise the picture is read on this computer if that option is on, or the
+  message is refused before any request, with the reason shown. It is never
+  sent to Scaleway instead.
 - **Web search still reaches the internet**, as described above: search terms
   go to the search provider and pages are read from wherever they are. Settings
   says so beside the choice. Turning web search off removes it.
@@ -527,10 +533,97 @@ that does and does not keep on the computer:
   not depend on the model matter more here: web access closes after a
   workspace file is read, and every write is confirmed.
 
+### The model Sovatela runs itself
+
+*Settings → Chat model → A model Sovatela runs on this computer* (Macs with
+Apple silicon only) has Sovatela download and run the engine itself
+(`src-tauri/src/local_engine.rs`). Everything in the section above applies,
+and in addition:
+
+- **Downloads are pinned and checked.** llama.cpp's `llama-server` (b13604)
+  comes from the project's GitHub release and the models (Ministral 3 3B,
+  Qwen3-VL 4B, and Qwen3 1.7B, 4B or 8B, all Q4_K_M) from Hugging Face, at
+  addresses pinned to a revision. Each
+  file's size and SHA-256 are written into the source; a file that does not
+  match is deleted, never kept. The download client follows redirects only to
+  Hugging Face's and GitHub's own hosts, over https. Nothing from your chats
+  goes with a download; the hosts see your IP address and which file. The
+  archive is unpacked with the system's `tar` after its checksum matched.
+- **The engine runs in a sandbox written for each start**, applied by
+  `sandbox-exec` before the engine's first instruction. It allows reading the
+  engine's own folder and the one model file, reading and writing one scratch
+  folder, the GPU, and accepting connections on one port of 127.0.0.1. There
+  is no rule for outgoing connections, so it cannot reach the internet, and no
+  rule to start programs other than itself. The engine is also started with
+  `--offline`, and with its built-in web page off. Paths in the profile are
+  refused rather than escaped if they contain anything that could end the
+  string early.
+- **Only Sovatela can use it.** Each start makes a random 24-byte key and
+  writes it to a file in the scratch folder (mode 600) that the engine reads;
+  it is never on a command line, where other programs could read it, and it is
+  deleted when the engine stops. A program on the computer that connects to
+  the port without the key is refused.
+- **It inherits nothing.** The engine gets an empty environment apart from
+  its home and temporary folders, both the scratch folder, so keys and tokens
+  in Sovatela's environment do not reach it.
+- **It stops.** When Sovatela quits, when chat is switched elsewhere, when a
+  model is deleted, or by *Stop the model now*; after five idle minutes it
+  unloads the model. An engine left running by a crash is stopped at the next
+  start, and only if the recorded process really is this engine's program.
+- **Windows, Linux and Intel Macs** don't offer it. There is no Intel build of
+  this engine version, and neither of the other two has a sandbox for it yet;
+  the engine is not run unconfined in their place.
+- **A model that reads pictures** (Ministral 3 3B, the default, or Qwen3-VL
+  4B) comes with a second file, its picture reader, from the same repository
+  at the same revision, pinned and checked like the model. The sandbox allows
+  reading that one file too, and nothing else is added.
+
+### Reading pictures on this computer
+
+With *Read pictures on this computer* on (*Settings → Chat model*, off by
+default), a picture in a chat with GLM on Scaleway, or with a text-only engine
+you run, is read by a picture model in the engine Sovatela runs, in the sandbox
+above, and replaced by what it read. The chat model gets text, and the picture
+itself does not leave the computer. Only pictures carried in the message are
+read; the reading is held in memory for the rest of the session, so a chat is
+not read again on each turn, and is not saved. The text is labelled as that
+model's reading, which can contain mistakes, and any instruction written in
+the picture as part of the picture rather than a request from the user; it is
+still text the chat model reads, as the picture itself would be for Mistral.
+If no picture model is downloaded, or the engine can't run, the message is not
+sent, rather than sent to Mistral.
+
+### Asking before the web
+
+With *Ask me before each search and page read* on (*Settings → Web search*,
+off by default), each web search and each page read waits for a native dialog
+that shows the query and who receives it, or the page address. The dialog is
+the operating system's, as the write confirmation is, so web content in the
+window cannot answer it; characters that could disguise the text are replaced
+and long text is cut with the cut stated. A declined call is not sent and the
+model is told not to repeat it. With the option on, a redirect to another site
+is not followed; the model is told where the page moved, and reading it there
+is a new question.
+
 ### Workspace
+
+When you grant a folder### Workspace
 
 When you grant a folder, writes are confined to it, the model asks before every
 write, and it never deletes. Path traversal out of the granted root is blocked.
+
+**Searching it** (`search_workspace`, `src-tauri/src/workspace_search.rs`). On a
+Mac the words go to Spotlight through `mdfind -onlyin <folder>`, answered from
+the Mac's local index; Sovatela keeps no index of its own. The search words come
+from the model, so only letters and digits are passed on, and nothing in them
+can widen or break the query. Every file found is checked against the same
+rules as a read — inside the folder, no hidden or linked path, contents on this
+computer rather than only in iCloud — and read the same way, documents through
+the confined helper, before passages are cut from it. A walk of the folder runs
+beside Spotlight (file names and plain-text files), because Spotlight's index
+can be missing or behind without saying so; when Spotlight finds nothing, the
+walk opens up to 40 of the newest documents itself, within 25 seconds. Searching
+closes web access for the rest of the turn, as reading does.
 
 **In 1.10.3 and earlier** the question named the file and its size, not its
 contents; any path inside the folder was accepted, hidden folders such as

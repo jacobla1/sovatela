@@ -2,6 +2,74 @@
 
 ## Unreleased
 
+- **A model Sovatela runs itself, sandboxed** (Macs with Apple silicon).
+  *Settings → Chat model* has a third choice beside GLM on Scaleway and an
+  engine you run yourself: Sovatela downloads llama.cpp's `llama-server`
+  (b13604, from GitHub) and a model from its catalogue (from Hugging Face;
+  see the next entry), preselects one that suits the computer's memory, and keeps each
+  download only if it matches the checksum written into Sovatela; the model
+  addresses are pinned to a revision, so the file behind them cannot change,
+  and a redirect anywhere but Hugging Face's and GitHub's own hosts is
+  refused. A stopped download continues where it left off, and a download
+  that would leave less than 1 GB free is refused up front. Models can be
+  kept in another folder, such as an external drive. The engine starts with
+  the first message, in a macOS sandbox written for that start: it may read
+  its own folder and the one model file, write one scratch folder, and
+  accept connections on one port of 127.0.0.1, and nothing else, so it can
+  neither reach the internet, read your files nor start programs. Each start
+  gets a fresh random key, passed in a file rather than on the command line,
+  so no other program on the computer can use the engine. It gets none of
+  Sovatela's environment, gives its memory back after five idle minutes,
+  stops when Sovatela quits or chat is switched elsewhere, and one left
+  behind by a crash is stopped on the next start (after checking the process
+  really is the engine). Windows, Linux and Intel Macs don't offer it: there
+  is no build to download for Intel Macs, and no sandbox for it yet on the
+  other two, and the engine is not run unconfined instead.
+
+- **Pictures on this computer.** Two models that read pictures join the
+  catalogue: **Ministral 3 3B** (Mistral), now the model offered first, and
+  **Qwen3-VL 4B** (Qwen), both Apache 2.0, each with the picture reader its
+  maker publishes, pinned and checked like the model and the one more file
+  the sandbox allows. In a test on an M3 Mac with 8 GB, Ministral 3 3B
+  answered 4 of 5 picture questions (it added the VAT to a receipt's total a
+  second time), used tools correctly in 7 of 8 cases and answered in 3–6
+  seconds; Qwen3-VL 4B answered all 5 but used tools correctly in 5 of 8 and
+  took up to 30 seconds. The choice stays the user's; the Qwen3 text models
+  remain. An engine you run yourself gets pictures when *This model can read
+  pictures* is ticked. New, off by default: *Read pictures on this computer*
+  has a picture model Sovatela runs read each picture in a chat with GLM on
+  Scaleway, or with a text-only engine you run, and passes on what it read as
+  text, so the picture itself never leaves the computer; off, GLM chats send
+  pictures to Mistral on Scaleway as before. Chat on this computer now sends
+  a single system message first, because Ministral 3's template refuses any
+  other (it also refused the wrap-up instruction after tool results, which
+  now joins that message, as it already did for Mistral on Scaleway).
+
+- **Finding an engine you run yourself.** *Find an engine on this computer*
+  asks the addresses llama.cpp, LM Studio, Jan and Ollama use out of the box
+  (all on 127.0.0.1, with no key) what models they offer, and fills in the
+  address; *Show models* asks the engine at the address typed, with its key,
+  and offers its models as a list instead of a name to type.
+
+- **Ask before each search and page read.** A new option under *Web
+  search* shows each search, with who receives it, and each page address in
+  a native dialog before it leaves the computer, so web content in the
+  window cannot answer it. A declined search or page read is not sent, and
+  the model is told not to try it again. With the option on, a page that
+  redirects to another site is not followed without a new question. Off by
+  default.
+
+- **Search the workspace folder.** The assistant can search the text of every
+  file in the workspace folder, PDFs and Office documents included, and gets
+  the matching passages with their file names (`search_workspace`). On a Mac
+  it asks Spotlight, the Mac's own index, held to the folder, so Sovatela
+  keeps no index of its own and nothing leaves the computer. Spotlight's
+  index can be missing or behind without saying so (on a nearly full disk it
+  stops adding files), so a walk of the folder runs beside it, matching file
+  names and plain-text files, and when Spotlight finds nothing the walk opens
+  the newest documents itself. The answer says how it searched. A search
+  counts as reading the files: web access closes for the rest of the turn.
+
 - **Chat with a model on your own computer.** *Settings → Chat model* now
   offers *A model on this computer* beside GLM on Scaleway: an
   OpenAI-compatible engine you run yourself, such as llama.cpp's
