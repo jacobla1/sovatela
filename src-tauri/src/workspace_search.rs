@@ -1,28 +1,37 @@
 //! Searching the workspace folder for words, and returning the passages that
 //! hold them.
 //!
-//! On a Mac the question goes to Spotlight, which already indexes the text of
-//! the files on the computer — PDFs, Word, Excel and PowerPoint included — so
-//! Sovatela keeps no index of its own. The query runs through `mdfind`, held
-//! to the workspace folder with `-onlyin`, and is answered from the local
-//! index; nothing is sent anywhere. Spotlight finds files, not passages, so
-//! each file found is then read the way `read_workspace_file` reads it — a
-//! document through the confined document helper — and the passages holding
-//! the words are cut out.
+//! The question goes to the system's own index, which already holds the text
+//! of the files on the computer, so Sovatela keeps no index of its own:
 //!
-//! Spotlight's index can be missing or behind — another system, a folder it
-//! doesn't index, a disk too full for it to keep up, a file it hasn't reached
-//! yet — and nothing says so. So a walk of the folder always runs beside it,
-//! matching file names and the text of plain-text files; and when Spotlight
+//! - **macOS:** Spotlight, through `mdfind`, held to the workspace folder with
+//!   `-onlyin`.
+//! - **Windows:** Windows Search, asked in its SQL through PowerShell's
+//!   built-in OLE DB connector, held to the folder with `SCOPE`. The script is
+//!   fixed and sent encoded; the query reaches it in an environment variable.
+//! - **Linux:** KDE's Baloo (`baloosearch6` or `baloosearch`, held to the
+//!   folder with `-d`), or else GNOME's Tracker (`localsearch search` or
+//!   `tracker3 search`), whose answers are filtered to the folder here.
+//!
+//! Each is started from its fixed path, with the words as arguments, never
+//! through a shell, and is answered from the local index; nothing is sent
+//! anywhere. An index finds files, not passages, so each file found is then
+//! read the way `read_workspace_file` reads it — a document through the
+//! confined document helper — and the passages holding the words are cut out.
+//!
+//! An index can be missing or behind — a folder it doesn't index, a disk too
+//! full for it to keep up, a file it hasn't reached yet, a system with none —
+//! and nothing says so. So a walk of the folder always runs beside it,
+//! matching file names and the text of plain-text files; and when the index
 //! finds nothing at all, the walk also opens the most recent documents
 //! (PDF, Word, Excel, PowerPoint) itself, within a time limit. The answer says
 //! what was searched.
 //!
 //! The query comes from the model, which a page or a file can steer. Only
-//! letters and digits survive into the Spotlight query, so it cannot be
-//! widened or broken; and every file found is checked against the workspace
-//! rules (inside the folder, no hidden or linked paths, nothing whose contents
-//! are only in iCloud) before anything is read.
+//! letters and digits survive into any index's query, so it cannot be widened
+//! or broken; and every file found is checked against the workspace rules
+//! (inside the folder, no hidden or linked paths, nothing whose contents are
+//! only in iCloud) before anything is read.
 
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -38,12 +47,14 @@ const PASSAGES_PER_FILE: usize = 3;
 const PASSAGE_CHARS: usize = 360;
 /// The whole answer, in characters.
 const MAX_ANSWER_CHARS: usize = 9_000;
-/// How long Spotlight gets.
-const SPOTLIGHT_WAIT: Duration = Duration::from_secs(10);
+/// How long the system's index gets for one question.
+const INDEX_WAIT: Duration = Duration::from_secs(10);
+/// The most files one question to an index may return.
+const INDEX_MAX_RESULTS: usize = 200;
 /// The walk: files looked at, and the largest it opens.
 const WALK_MAX_FILES: usize = 3_000;
 const WALK_MAX_BYTES: u64 = 2 * 1024 * 1024;
-/// Documents the walk opens itself when Spotlight found nothing, newest
+/// Documents the walk opens itself when the index found nothing, newest
 /// first, and how long it may spend on them.
 const WALK_MAX_DOCUMENTS: usize = 40;
 const WALK_DOCUMENT_TIME: Duration = Duration::from_secs(25);
@@ -80,16 +91,103 @@ pub fn spotlight_query(terms: &[String], all: bool) -> String {
     clauses.join(if all { " && " } else { " || " })
 }
 
-/// Ask Spotlight, inside `root` only. `None` when there is no Spotlight here
-/// or it did not answer in time.
-#[cfg(target_os = "macos")]
-fn spotlight(root: &Path, query: &str) -> Option<Vec<PathBuf>> {
+/// The Windows Search query for these words, held to `root`: each must
+/// begin a word in the file's text or appear in its name (`all`), or any one
+/// of them must. `None` if the folder cannot be written into the query.
+///
+/// The words are letters and digits only (see `terms`), so nothing in them
+/// can end a string; the folder's own quotes are doubled, which is how its
+/// SQL escapes them.
+pub fn windows_search_sql(root: &Path, terms: &[String], all: bool) -> Option<String> {
+    let text = root.to_str()?;
+    // `canonicalize` gives `\\?\C:\...`; the index knows `C:\...`.
+    let text = text.strip_prefix(r"\\?\").unwrap_or(text);
+    if text.starts_with("UNC\\") || text.chars().any(char::is_control) {
+        return None;
+    }
+    let scope = text.replace('\\', "/").replace('\'', "''");
+    let clauses: Vec<String> = terms
+        .iter()
+        .filter(|t| !t.is_empty() && t.chars().all(char::is_alphanumeric))
+        .map(|t| format!("(CONTAINS(*, '\"{t}*\"') OR System.FileName LIKE '%{t}%')"))
+        .collect();
+    if clauses.is_empty() {
+        return None;
+    }
+    Some(format!(
+        "SELECT TOP {INDEX_MAX_RESULTS} System.ItemPathDisplay FROM SystemIndex \
+         WHERE SCOPE='file:{scope}' AND ({})",
+        clauses.join(if all { " AND " } else { " OR " })
+    ))
+}
+
+/// The PowerShell that asks Windows Search the query in `SOVATELA_SEARCH_SQL`
+/// and writes each path found, NUL-separated, in UTF-8. Fixed: nothing from
+/// the query is ever part of the script.
+pub const WINDOWS_SEARCH_SCRIPT: &str = "$ErrorActionPreference='Stop';\
+[Console]::OutputEncoding=[Text.Encoding]::UTF8;\
+$c=New-Object -ComObject ADODB.Connection;\
+$c.Open(\"Provider=Search.CollatorDSO;Extended Properties='Application=Windows';\");\
+$r=$c.Execute($env:SOVATELA_SEARCH_SQL);\
+while(-not $r.EOF){[Console]::Out.Write([string]$r.Fields.Item('System.ItemPathDisplay').Value+[char]0);$r.MoveNext()};\
+$c.Close()";
+
+/// `script` as PowerShell's `-EncodedCommand` wants it: UTF-16LE, base64.
+pub fn encoded_command(script: &str) -> String {
+    use base64::Engine as _;
+    let bytes: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    base64::engine::general_purpose::STANDARD.encode(bytes)
+}
+
+/// The paths in Baloo's answer: one per line; anything else it prints, such
+/// as how long it took, is not a path.
+pub fn baloo_paths(out: &str) -> Vec<PathBuf> {
+    out.lines()
+        .map(str::trim)
+        .filter(|l| l.starts_with('/'))
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// The files in Tracker's answer, which names them as `file://` addresses
+/// among snippets and headings.
+pub fn tracker_paths(out: &str) -> Vec<PathBuf> {
+    out.split(|c: char| c.is_whitespace())
+        .filter_map(|word| {
+            let start = word.find("file:///")?;
+            // Escape codes for colour, if any, end at the first control byte.
+            let uri: String = word[start + "file://".len()..]
+                .chars()
+                .take_while(|c| !c.is_control())
+                .collect();
+            percent_decode(&uri).map(PathBuf::from)
+        })
+        .collect()
+}
+
+/// `%XX` escapes decoded, as UTF-8. `None` for a broken escape.
+pub fn percent_decode(text: &str) -> Option<String> {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        if bytes[i] == b'%' {
+            let hex = text.get(i + 1..i + 3)?;
+            out.push(u8::from_str_radix(hex, 16).ok()?);
+            i += 3;
+        } else {
+            out.push(bytes[i]);
+            i += 1;
+        }
+    }
+    String::from_utf8(out).ok()
+}
+
+/// Run an index's program and return what it wrote, or `None` if it could
+/// not start, failed, or did not finish in time.
+fn run_index(command: &mut std::process::Command) -> Option<Vec<u8>> {
     use std::io::Read;
-    let mut child = std::process::Command::new("/usr/bin/mdfind")
-        .arg("-0")
-        .arg("-onlyin")
-        .arg(root)
-        .arg(query)
+    let mut child = command
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::null())
@@ -98,14 +196,14 @@ fn spotlight(root: &Path, query: &str) -> Option<Vec<PathBuf>> {
     let mut stdout = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
         let mut out = Vec::new();
-        let _ = stdout.read_to_end(&mut out);
+        let _ = (&mut stdout).take(4 * 1024 * 1024).read_to_end(&mut out);
         out
     });
     let started = Instant::now();
-    loop {
+    let status = loop {
         match child.try_wait() {
-            Ok(Some(_)) => break,
-            Ok(None) if started.elapsed() < SPOTLIGHT_WAIT => {
+            Ok(Some(status)) => break status,
+            Ok(None) if started.elapsed() < INDEX_WAIT => {
                 std::thread::sleep(Duration::from_millis(50))
             }
             _ => {
@@ -114,19 +212,132 @@ fn spotlight(root: &Path, query: &str) -> Option<Vec<PathBuf>> {
                 return None;
             }
         }
-    }
+    };
     let out = reader.join().ok()?;
-    Some(
-        out.split(|b| *b == 0)
-            .filter(|p| !p.is_empty())
-            .filter_map(|p| std::str::from_utf8(p).ok())
-            .map(PathBuf::from)
-            .collect(),
-    )
+    status.success().then_some(out)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn spotlight(_root: &Path, _query: &str) -> Option<Vec<PathBuf>> {
+/// The paths in a NUL-separated answer (mdfind -0, and the Windows script).
+pub fn nul_paths(out: &[u8]) -> Vec<PathBuf> {
+    out.split(|b| *b == 0)
+        .filter(|p| !p.is_empty())
+        .filter_map(|p| std::str::from_utf8(p).ok())
+        .map(PathBuf::from)
+        .collect()
+}
+
+/// What the system's index said: which index, and the files it found (none
+/// if it found nothing or did not answer).
+struct Indexed {
+    by: &'static str,
+    files: Vec<PathBuf>,
+}
+
+/// Ask this system's index, inside `root` only. `None` where there is no
+/// index Sovatela can ask.
+#[cfg(target_os = "macos")]
+fn ask_index(root: &Path, words: &[String], all: bool) -> Option<Indexed> {
+    let out = run_index(
+        std::process::Command::new("/usr/bin/mdfind")
+            .arg("-0")
+            .arg("-onlyin")
+            .arg(root)
+            .arg(spotlight_query(words, all)),
+    );
+    Some(Indexed {
+        by: "Spotlight",
+        files: out.map(|o| nul_paths(&o)).unwrap_or_default(),
+    })
+}
+
+#[cfg(target_os = "windows")]
+fn ask_index(root: &Path, words: &[String], all: bool) -> Option<Indexed> {
+    use std::os::windows::process::CommandExt;
+    const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+    let system = std::env::var_os("SystemRoot")?;
+    let powershell = PathBuf::from(system).join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    if !powershell.is_file() {
+        return None;
+    }
+    let files = windows_search_sql(root, words, all)
+        .and_then(|sql| {
+            run_index(
+                std::process::Command::new(&powershell)
+                    .args([
+                        "-NoProfile",
+                        "-NonInteractive",
+                        "-NoLogo",
+                        "-EncodedCommand",
+                    ])
+                    .arg(encoded_command(WINDOWS_SEARCH_SCRIPT))
+                    .env("SOVATELA_SEARCH_SQL", sql)
+                    .creation_flags(CREATE_NO_WINDOW),
+            )
+        })
+        .map(|o| nul_paths(&o))
+        .unwrap_or_default();
+    Some(Indexed {
+        by: "Windows Search",
+        files,
+    })
+}
+
+/// Baloo answers every word (`all`) itself; Tracker's command line takes
+/// every word too, so "any word" is asked one word at a time.
+#[cfg(target_os = "linux")]
+fn ask_index(root: &Path, words: &[String], all: bool) -> Option<Indexed> {
+    let asked: Vec<Vec<String>> = if all {
+        vec![words.to_vec()]
+    } else {
+        words.iter().map(|w| vec![w.clone()]).collect()
+    };
+    let installed =
+        |candidates: &[&'static str]| candidates.iter().copied().find(|p| Path::new(p).is_file());
+    if let Some(baloo) = installed(&["/usr/bin/baloosearch6", "/usr/bin/baloosearch"]) {
+        let mut files = Vec::new();
+        for words in asked {
+            let out = run_index(
+                std::process::Command::new(baloo)
+                    .arg("-d")
+                    .arg(root)
+                    .arg("-l")
+                    .arg(INDEX_MAX_RESULTS.to_string())
+                    .arg(words.join(" ")),
+            );
+            files.extend(
+                out.map(|o| baloo_paths(&String::from_utf8_lossy(&o)))
+                    .unwrap_or_default(),
+            );
+        }
+        return Some(Indexed { by: "Baloo", files });
+    }
+    if let Some(tracker) = installed(&["/usr/bin/localsearch", "/usr/bin/tracker3"]) {
+        let mut files = Vec::new();
+        for words in asked {
+            let out = run_index(
+                std::process::Command::new(tracker)
+                    .arg("search")
+                    .arg("--limit")
+                    .arg(INDEX_MAX_RESULTS.to_string())
+                    .args(&words),
+            );
+            files.extend(
+                out.map(|o| tracker_paths(&String::from_utf8_lossy(&o)))
+                    .unwrap_or_default()
+                    .into_iter()
+                    .filter(|p| p.starts_with(root)),
+            );
+        }
+        return Some(Indexed {
+            by: "Tracker",
+            files,
+        });
+    }
+    None
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
+fn ask_index(_root: &Path, _words: &[String], _all: bool) -> Option<Indexed> {
     None
 }
 
@@ -324,18 +535,29 @@ pub fn search(root: &Path, query: &str, read: impl Fn(&str) -> Result<String, St
                 contain."
             .into();
     }
-    // Spotlight: every word first; any of them if that finds nothing.
-    let mut found = spotlight(root, &spotlight_query(&words, true)).unwrap_or_default();
-    if found.is_empty() && words.len() > 1 {
-        found = spotlight(root, &spotlight_query(&words, false)).unwrap_or_default();
+    // The system's index: every word first; any of them if that finds nothing.
+    let mut index = ask_index(root, &words, true);
+    if words.len() > 1 && index.as_ref().is_some_and(|i| i.files.is_empty()) {
+        if let Some(any) = ask_index(root, &words, false) {
+            index = Some(any);
+        }
     }
-    let spotlight_found = !found.is_empty();
+    let by = index.as_ref().map(|i| i.by);
+    // In the same form as `root`, which is canonical (on Windows `\\?\C:\..`,
+    // where an index answers `C:\..`), or they could never match.
+    let mut found: Vec<PathBuf> = index
+        .map(|i| i.files)
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|p| std::fs::canonicalize(p).ok())
+        .collect();
+    let index_found = !found.is_empty();
     let walked = walk(root, &words);
     found.extend(walked.found);
-    // Spotlight had nothing: open the newest documents here instead.
+    // The index had nothing: open the newest documents here instead.
     let mut opened = 0usize;
     let mut texts: std::collections::HashMap<String, String> = std::collections::HashMap::new();
-    if !spotlight_found {
+    if !index_found {
         let mut docs: Vec<(PathBuf, std::time::SystemTime)> = walked
             .documents
             .into_iter()
@@ -364,19 +586,7 @@ pub fn search(root: &Path, query: &str, read: impl Fn(&str) -> Result<String, St
             }
         }
     }
-    let how = if spotlight_found {
-        "Spotlight, and a search of file names and plain-text files".to_string()
-    } else if opened > 0 {
-        format!(
-            "a search of file names and plain-text files, and the {opened} most recent \
-             document(s) opened one by one, because Spotlight found nothing here (it may not \
-             index this folder, or be behind)"
-        )
-    } else {
-        "a search of file names and plain-text files, because Spotlight found nothing here \
-         (it may not index this folder, or be behind)"
-            .to_string()
-    };
+    let how = how_it_searched(by, index_found, opened);
     let mut files: Vec<(String, std::time::SystemTime)> = found
         .iter()
         .filter_map(|p| {
@@ -461,9 +671,120 @@ pub fn search(root: &Path, query: &str, read: impl Fn(&str) -> Result<String, St
     out
 }
 
+/// How the search was made, said in the answer. An index is named only where
+/// one was asked: elsewhere there is none to have found nothing, and saying
+/// so would send the reader looking for an index that doesn't exist.
+fn how_it_searched(by: Option<&str>, found: bool, opened: usize) -> String {
+    let why = match by {
+        Some(name) => format!(
+            "because {name} found nothing here (it may not index this folder, or be behind)"
+        ),
+        None => "because this system has no index Sovatela can ask".to_string(),
+    };
+    match by {
+        Some(name) if found => {
+            format!("{name}, and a search of file names and plain-text files")
+        }
+        _ if opened > 0 => format!(
+            "a search of file names and plain-text files, and the {opened} most recent \
+             document(s) opened one by one, {why}"
+        ),
+        _ => format!("a search of file names and plain-text files, {why}"),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn an_index_is_named_only_where_one_was_asked() {
+        let none = [
+            how_it_searched(None, false, 0),
+            how_it_searched(None, false, 3),
+        ];
+        for how in &none {
+            for name in ["Spotlight", "Windows Search", "Baloo", "Tracker"] {
+                assert!(!how.contains(name), "{how}");
+            }
+            assert!(how.contains("no index Sovatela can ask"), "{how}");
+        }
+        assert!(none[1].contains("the 3 most recent document(s) opened one by one"));
+        for name in ["Spotlight", "Windows Search", "Baloo", "Tracker"] {
+            let empty = how_it_searched(Some(name), false, 2);
+            assert!(
+                empty.contains(&format!("because {name} found nothing here")),
+                "{empty}"
+            );
+            assert!(how_it_searched(Some(name), true, 0).starts_with(name));
+        }
+        // As the Mac has always said it.
+        assert_eq!(
+            how_it_searched(Some("Spotlight"), true, 0),
+            "Spotlight, and a search of file names and plain-text files"
+        );
+    }
+
+    #[test]
+    fn the_windows_search_query_holds_only_words_and_the_folder() {
+        let t = terms("faktura elpris");
+        let sql =
+            windows_search_sql(Path::new(r"\\?\C:\Users\Jo O'Brien\Arbejde"), &t, true).unwrap();
+        assert_eq!(
+            sql,
+            "SELECT TOP 200 System.ItemPathDisplay FROM SystemIndex WHERE \
+             SCOPE='file:C:/Users/Jo O''Brien/Arbejde' AND \
+             ((CONTAINS(*, '\"faktura*\"') OR System.FileName LIKE '%faktura%') AND \
+             (CONTAINS(*, '\"elpris*\"') OR System.FileName LIKE '%elpris%'))"
+        );
+        assert!(windows_search_sql(Path::new("C:/x"), &t, false)
+            .unwrap()
+            .contains("%') OR (CONTAINS"));
+        // A word that is not letters and digits never reaches it.
+        let hostile = vec!["x') OR 1=1 --".to_string()];
+        assert_eq!(windows_search_sql(Path::new("C:/x"), &hostile, true), None);
+        assert!(
+            !windows_search_sql(Path::new("C:/x"), &terms("x') OR SCOPE='file:D:"), true)
+                .unwrap()
+                .contains("D:")
+        );
+        assert_eq!(
+            windows_search_sql(Path::new(r"\\?\UNC\server\share"), &t, true),
+            None
+        );
+        assert_eq!(windows_search_sql(Path::new("C:/a\nb"), &t, true), None);
+    }
+
+    #[test]
+    fn the_windows_search_script_is_fixed_and_encoded_for_powershell() {
+        assert!(WINDOWS_SEARCH_SCRIPT.contains("$env:SOVATELA_SEARCH_SQL"));
+        assert!(WINDOWS_SEARCH_SCRIPT.contains("Search.CollatorDSO"));
+        // "hi" in UTF-16LE is 68 00 69 00.
+        assert_eq!(encoded_command("hi"), "aABpAA==");
+    }
+
+    #[test]
+    fn baloo_and_tracker_answers_are_read_as_paths() {
+        assert_eq!(
+            baloo_paths("/home/u/Arbejde/a.pdf\n/home/u/Arbejde/b c.docx\nElapsed: 0.42 msecs\n"),
+            vec![
+                PathBuf::from("/home/u/Arbejde/a.pdf"),
+                PathBuf::from("/home/u/Arbejde/b c.docx")
+            ]
+        );
+        let tracker =
+            "Files:\n  file:///home/u/Arbejde/Faktura%20marts.pdf\n    …the faktura for…\n  \
+                       \u{1b}[32mfile:///home/u/%C3%98resund.txt\u{1b}[0m\n";
+        assert_eq!(
+            tracker_paths(tracker),
+            vec![
+                PathBuf::from("/home/u/Arbejde/Faktura marts.pdf"),
+                PathBuf::from("/home/u/Øresund.txt")
+            ]
+        );
+        assert_eq!(percent_decode("a%2"), None);
+        assert_eq!(percent_decode("a%zz"), None);
+    }
 
     #[test]
     fn only_letters_and_digits_reach_spotlight() {
@@ -622,7 +943,7 @@ mod tests {
             .canonicalize()
             .unwrap();
         let word = std::env::var("SOVATELA_SPOTLIGHT_WORD").unwrap();
-        let found = spotlight(&dir, &spotlight_query(&terms(&word), true)).unwrap();
+        let found = ask_index(&dir, &terms(&word), true).unwrap().files;
         assert!(!found.is_empty(), "Spotlight found nothing");
         assert!(
             found.iter().all(|p| p.starts_with(&dir)),

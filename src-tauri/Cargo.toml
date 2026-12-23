@@ -123,6 +123,17 @@ tauri = { version = "2", features = ["test"] }
 # 1.8.2 because the licence for the artifacts that worked could not be
 # established, and because what they produced — "EUR 2.450" for "EUR 12,450" on
 # a clean scan — was not worth the doubt.
+[target.'cfg(target_os = "linux")'.dependencies]
+# WebKitGTK's content filters keep artifacts off the network (artifact_net.rs),
+# as the rule list does on macOS. All are already in the build, through wry;
+# the safe webkit2gtk crate leaves the filter store out, hence the -sys ones.
+webkit2gtk = "=2.0.2"
+webkit2gtk-sys = "=2.0.2"
+glib = "0.18"
+glib-sys = "0.18"
+gio-sys = "0.18"
+gobject-sys = "0.18"
+
 [target.'cfg(target_os = "macos")'.dependencies]
 objc2 = "0.6.4"
 objc2-vision = "0.3.2"
@@ -157,6 +168,8 @@ windows = { version = "0.62.2", features = [
     "Win32_Foundation",
     "Win32_Security",
     "Win32_System_Threading",
+    # AF_UNIX, for engine_windows_spike.rs (a test, run by hand on Windows).
+    "Win32_Networking_WinSock",
     "Win32_Storage_FileSystem",
     "Win32_System_JobObjects",
     # GlobalMemoryStatusEx: the computer's memory suggests a picture size for

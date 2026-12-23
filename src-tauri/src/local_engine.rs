@@ -335,7 +335,7 @@ pub struct EngineRelease {
 }
 
 /// MIT-licensed. The project publishes no Intel Mac build of this version.
-pub const ENGINE: EngineRelease = EngineRelease {
+pub const ENGINE_MAC: EngineRelease = EngineRelease {
     version: "b13604",
     url: "https://github.com/ggml-org/llama.cpp/releases/download/b13604/llama-b13604-bin-macos-arm64.tar.gz",
     sha256: "6f1b5a131eb41899f116b56f26fb7d41853b9eafc8d960d6f9e5231b8c109b9a",
@@ -343,11 +343,38 @@ pub const ENGINE: EngineRelease = EngineRelease {
     dir: "llama-b13604",
 };
 
+/// The same release's CPU build for 64-bit Intel and AMD Linux. Built on
+/// Ubuntu 22.04, so it needs glibc 2.35 or later, and the system's OpenSSL 3
+/// and C++ runtime; its own libraries are beside it.
+pub const ENGINE_LINUX: EngineRelease = EngineRelease {
+    version: "b13604",
+    url: "https://github.com/ggml-org/llama.cpp/releases/download/b13604/llama-b13604-bin-ubuntu-x64.tar.gz",
+    sha256: "67a0d80fd05b0deaaf26825eeae23508dc96aef8083047dd6e8029b0a859fd49",
+    size: 24_796_188,
+    dir: "llama-b13604",
+};
+
+/// The build for this computer.
+pub const ENGINE: EngineRelease = if cfg!(target_os = "linux") {
+    ENGINE_LINUX
+} else {
+    ENGINE_MAC
+};
+
 /// Whether this computer can run the built-in engine: a Mac with Apple
-/// silicon. Elsewhere there is no build to download, or no sandbox yet to run
-/// it in, and the engine is not run unconfined instead.
+/// silicon, or a 64-bit Intel or AMD Linux computer whose kernel's Landlock
+/// can control TCP (6.7 and later; see `engine_landlock`). Elsewhere there is
+/// no build to download, or no sandbox to run it in, and the engine is not run
+/// unconfined instead.
 pub fn supported() -> bool {
-    cfg!(all(target_os = "macos", target_arch = "aarch64"))
+    #[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+    {
+        crate::engine_landlock::version() >= crate::engine_landlock::NEEDED_VERSION
+    }
+    #[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+    {
+        cfg!(all(target_os = "macos", target_arch = "aarch64"))
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -556,7 +583,11 @@ pub async fn install_engine(
     // The system's tar, which refuses absolute paths and `..` in an archive by
     // default. The archive's checksum was checked first, so this unpacks the
     // exact files the project released.
-    let status = std::process::Command::new("/usr/bin/tar")
+    let tar = ["/usr/bin/tar", "/bin/tar"]
+        .into_iter()
+        .find(|t| Path::new(t).is_file())
+        .ok_or("could not unpack the engine: this computer has no tar")?;
+    let status = std::process::Command::new(tar)
         .arg("-xzf")
         .arg(&archive)
         .arg("-C")
@@ -579,8 +610,9 @@ pub async fn install_engine(
 }
 
 pub const NOT_SUPPORTED: &str =
-    "Sovatela can run a model itself on Macs with Apple silicon. On this \
-     computer, use an engine you run yourself instead.";
+    "Sovatela can run a model itself on Macs with Apple silicon, and on 64-bit \
+     Intel or AMD Linux with kernel 6.7 or later. On this computer, use an \
+     engine you run yourself instead.";
 
 // ---------------------------------------------------------------------------
 // Running it, sandboxed
@@ -863,9 +895,33 @@ fn process_path(pid: i32) -> Option<PathBuf> {
     String::from_utf8(buf).ok().map(PathBuf::from)
 }
 
-#[cfg(not(target_os = "macos"))]
+#[cfg(target_os = "linux")]
+fn process_path(pid: i32) -> Option<PathBuf> {
+    std::fs::read_link(format!("/proc/{pid}/exe")).ok()
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
 fn process_path(_pid: i32) -> Option<PathBuf> {
     None
+}
+
+/// The engine, ready to start inside this system's sandbox.
+#[cfg(target_os = "macos")]
+fn sandboxed(plan: &EnginePlan) -> Result<std::process::Command, String> {
+    let profile = sandbox_profile(plan)?;
+    let mut command = std::process::Command::new("/usr/bin/sandbox-exec");
+    command.arg("-p").arg(&profile).arg(&plan.engine);
+    Ok(command)
+}
+
+#[cfg(target_os = "linux")]
+fn sandboxed(plan: &EnginePlan) -> Result<std::process::Command, String> {
+    crate::engine_landlock::command(plan)
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn sandboxed(_plan: &EnginePlan) -> Result<std::process::Command, String> {
+    Err(NOT_SUPPORTED.into())
 }
 
 fn free_port() -> Result<u16, String> {
@@ -969,17 +1025,14 @@ pub async fn ensure_running(
         port,
         alias: model.alias.to_string(),
     };
-    let profile = sandbox_profile(&plan)?;
+    let mut command = sandboxed(&plan)?;
     let log = std::fs::File::create(scratch.join(LOG_FILE))
         .map_err(|e| format!("could not start the engine ({e})"))?;
     let log_err = log.try_clone().map_err(|e| e.to_string())?;
     on_status("Starting the model on this computer…");
     // Nothing from Sovatela's own environment is passed on: the engine gets
     // its scratch folder as home and temporary folder, and nothing else.
-    let mut child = std::process::Command::new("/usr/bin/sandbox-exec")
-        .arg("-p")
-        .arg(&profile)
-        .arg(&engine)
+    let mut child = command
         .args(engine_args(&plan))
         .current_dir(&scratch)
         .env_clear()
@@ -1106,10 +1159,35 @@ mod tests {
         unique.sort();
         unique.dedup();
         assert_eq!(unique.len(), ids.len(), "ids are unique");
-        let url = reqwest::Url::parse(ENGINE.url).unwrap();
-        assert!(download_host_allowed(&url));
-        assert!(ENGINE.url.contains(ENGINE.version));
-        assert!(hexy(ENGINE.sha256));
+        for engine in [&ENGINE_MAC, &ENGINE_LINUX] {
+            let url = reqwest::Url::parse(engine.url).unwrap();
+            assert!(download_host_allowed(&url));
+            assert_eq!(url.host_str(), Some("github.com"));
+            assert!(url
+                .path()
+                .starts_with("/ggml-org/llama.cpp/releases/download/"));
+            assert!(engine.url.contains(engine.version));
+            assert!(engine.url.ends_with(&format!(
+                "{}-bin-{}.tar.gz",
+                engine.dir,
+                if engine.url.contains("ubuntu") {
+                    "ubuntu-x64"
+                } else {
+                    "macos-arm64"
+                }
+            )));
+            assert!(hexy(engine.sha256));
+        }
+        // Both builds of one release, so a model works the same on either.
+        assert_eq!(ENGINE_MAC.version, ENGINE_LINUX.version);
+        assert_eq!(
+            ENGINE.url,
+            if cfg!(target_os = "linux") {
+                ENGINE_LINUX.url
+            } else {
+                ENGINE_MAC.url
+            }
+        );
     }
 
     #[test]

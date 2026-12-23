@@ -2,6 +2,39 @@
 
 ## Unreleased
 
+- **The document reader is confined on Linux too.** On macOS and Windows the
+  helper that reads documents has run in an operating-system sandbox since
+  1.10.0; on Linux it had only its memory and time limits. Now it confines
+  itself with Landlock before reading the document: it can open no file or
+  folder, and a system-call filter stops it creating a network socket of any
+  kind. It keeps none of Sovatela's environment and cannot gain privileges. On
+  a Linux kernel without Landlock (before 5.13, or with it switched off) the
+  document is refused rather than read unconfined. Not yet run on a Linux
+  machine.
+
+- **Scanned PDFs read on Linux, where Tesseract is installed.** Linux has no
+  text recogniser of its own, so a scan was refused there. Where the
+  system's Tesseract is installed (the `tesseract-ocr` package), the
+  document reader now starts it from inside its own confinement, which for a
+  PDF also lets it read and run Tesseract, the system's libraries and the
+  language data, and nothing else. Pages are read in your locale's language
+  and English, among those installed. Where Tesseract is missing, the
+  message says how to install it. Reading a scan stops after 80 seconds and
+  keeps the pages already read. Not yet run on a Linux machine.
+
+- **Artifacts kept off the network on Windows and Linux too, and the block
+  checked at every start.** Until now only macOS stopped an artifact's
+  `<link rel="preconnect">` from opening a connection to a host it names.
+  Linux now gets the same WebKit rule list, through WebKitGTK's content
+  filters. Windows starts its web view with every connection sent to a proxy
+  that cannot be reached and every name lookup refused but the app's own, so
+  the window, which loads nothing from the internet itself, cannot reach it
+  at all. On every platform Sovatela then listens on a random local port and
+  has the window try to reach it; if anything arrives, artifacts are switched
+  off and the panel says why, and they do not run until the check has
+  passed. Neither new block has been checked on an installed build yet, so
+  until it has, run artifacts on Windows and Linux only from chats you trust.
+
 - **A model Sovatela runs itself, sandboxed** (Macs with Apple silicon).
   *Settings → Chat model* has a third choice beside GLM on Scaleway and an
   engine you run yourself: Sovatela downloads llama.cpp's `llama-server`
@@ -22,9 +55,19 @@
   Sovatela's environment, gives its memory back after five idle minutes,
   stops when Sovatela quits or chat is switched elsewhere, and one left
   behind by a crash is stopped on the next start (after checking the process
-  really is the engine). Windows, Linux and Intel Macs don't offer it: there
-  is no build to download for Intel Macs, and no sandbox for it yet on the
-  other two, and the engine is not run unconfined instead.
+  really is the engine). Windows and Intel Macs don't offer it: there is no
+  build to download for Intel Macs, and no sandbox for it yet on Windows, and
+  the engine is not run unconfined instead. Linux: see the next entry.
+
+- **The model Sovatela runs, on Linux too** (64-bit Intel or AMD, kernel 6.7
+  or later). Sovatela downloads the same llama.cpp release's Linux build,
+  checked the same way, and starts it confined by Landlock and a system-call
+  filter it applies itself before the engine's first instruction: the engine
+  may read its own folder, the system libraries and the one model file, write
+  one scratch folder and accept connections on one port, and nothing else; it
+  can make no outgoing connection and no UDP or other socket. Landlock can
+  control network connections only from kernel 6.7, so on older kernels the
+  engine is not offered. Not yet run on a Linux machine.
 
 - **Pictures on this computer.** Two models that read pictures join the
   catalogue: **Ministral 3 3B** (Mistral), now the model offered first, and
@@ -69,6 +112,9 @@
   names and plain-text files, and when Spotlight finds nothing the walk opens
   the newest documents itself. The answer says how it searched. A search
   counts as reading the files: web access closes for the rest of the turn.
+  On Windows it asks Windows Search, and on Linux Baloo or Tracker where one
+  is installed, the same way; not yet tried on either system, and where the
+  index doesn't answer, the walk searches.
 
 - **Chat with a model on your own computer.** *Settings → Chat model* now
   offers *A model on this computer* beside GLM on Scaleway: an

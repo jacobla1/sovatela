@@ -237,7 +237,11 @@ describe("the model Sovatela runs", () => {
     await openBuiltin(engine());
     const hint = await screen.findByTestId("builtin-hint");
     expect(hint.textContent).toMatch(/checksum built into Sovatela/);
-    expect(hint.textContent).toMatch(/can't\s+reach the internet, read your files or start other programs/);
+    // jsdom's user agent names no Mac or Windows, so this is the Linux text,
+    // which does not promise what Landlock cannot keep.
+    expect(hint.textContent).toMatch(/Linux sandbox \(Landlock and a system-call filter\)/);
+    expect(hint.textContent).toMatch(/anything it started would be held in the same sandbox/);
+    expect(hint.textContent).not.toMatch(/start other programs/);
     expect(hint.textContent).toMatch(/key made fresh each time/);
     expect(screen.getByText(/Qwen3 4B · 2\.5 GB/).textContent).toMatch(/suggested for this computer/);
     await fireEvent.click(screen.getByTestId("builtin-download"));
@@ -245,6 +249,19 @@ describe("the model Sovatela runs", () => {
       "download_builtin_model",
       expect.objectContaining({ modelId: "qwen3-4b" }),
     );
+  });
+
+  it("promises on a Mac that the engine starts no other program", async () => {
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (Macintosh)");
+    try {
+      await openBuiltin(engine());
+      const hint = await screen.findByTestId("builtin-hint");
+      expect(hint.textContent).toMatch(
+        /macOS sandbox: it can't reach the internet, read your files or start other programs/,
+      );
+    } finally {
+      ua.mockRestore();
+    }
   });
 
   it("warns about a model too large for this computer", async () => {

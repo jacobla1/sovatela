@@ -11,6 +11,9 @@ pub mod doc_confinement;
 #[cfg(all(windows, feature = "windows-confinement"))]
 pub mod doc_confinement_windows;
 pub mod doc_sandbox;
+pub mod engine_landlock;
+#[cfg(all(test, windows, feature = "windows-confinement"))]
+mod engine_windows_spike;
 pub mod glm;
 pub mod iam;
 pub mod ionos_iam;
@@ -276,7 +279,7 @@ fn uses_local_chat(s: &AppSettings) -> bool {
 }
 
 /// Whether chat is set to the engine Sovatela runs itself
-/// (`local_engine`), on Macs with Apple silicon.
+/// (`local_engine`), on Macs with Apple silicon and on Linux (`engine_landlock`).
 fn uses_builtin_chat(s: &AppSettings) -> bool {
     s.chat_provider.trim() == "builtin"
 }
@@ -22762,12 +22765,49 @@ pub fn run() {
             migrate_secrets_storage(&app.handle().clone());
             // Background sync rounds; nothing runs unless sync is on.
             sync::app::start(app.handle().clone());
+            // The block that keeps artifacts off the network (artifact_net).
+            // On Windows it is in the arguments the window is created with, so
+            // the window is made here rather than from tauri.conf.json
+            // (tauri.windows.conf.json marks it not to be created).
+            #[cfg(target_os = "windows")]
+            {
+                let config = app
+                    .config()
+                    .app
+                    .windows
+                    .iter()
+                    .find(|w| w.label == "main")
+                    .cloned()
+                    .ok_or("tauri.conf.json has no main window")?;
+                tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?
+                    .additional_browser_args(&artifact_net::windows_args(cfg!(debug_assertions)))
+                    .build()?;
+                artifact_net::install();
+            }
             #[cfg(target_os = "macos")]
             match app.get_webview_window("main") {
                 Some(window) => artifact_net::install(&window),
                 None => eprintln!("no main window, so artifacts stay switched off"),
             }
+            #[cfg(target_os = "linux")]
+            match (app.get_webview_window("main"), app.path().app_cache_dir()) {
+                (Some(window), Ok(cache)) => {
+                    artifact_net::install(&window, cache.join("content-filters"))
+                }
+                _ => eprintln!("no main window or cache folder, so artifacts stay switched off"),
+            }
             Ok(())
+        })
+        // The block is proved once the page has loaded: see artifact_net.
+        .on_page_load(|webview, payload| {
+            if webview.label() == "main"
+                && matches!(payload.event(), tauri::webview::PageLoadEvent::Finished)
+            {
+                let webview = webview.clone();
+                artifact_net::page_loaded(Box::new(move |js| {
+                    webview.eval(js).map_err(|e| e.to_string())
+                }));
+            }
         })
         .invoke_handler(tauri::generate_handler![
             cancel_request,

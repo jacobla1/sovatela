@@ -225,7 +225,9 @@ Since 1.9.0, pages of a PDF with no readable digital text are read from their
 pictures by the system's text recogniser on macOS and Windows, including pages
 behind a digital cover, and are labelled as recognised wherever they appear.
 Recognition can misread a figure or leave out words or lines without marking
-where. Linux has no recogniser, and names those pages as unread.
+where. Linux has no recogniser of its own and names those pages as unread,
+unless Tesseract is installed: from the release after 1.10.9 it reads them
+there, inside the document helper's confinement (below).
 
 A **PDF partly read** badge appears before sending and in saved conversations,
 and the model receives the same warning, when pages or graphics could not be
@@ -330,8 +332,54 @@ no remaining security blocker. Its limits:
 The [Windows confinement QA record](docs/release/QA-WINDOWS-CONFINEMENT-2026-09-24.md)
 has the measurements, the review history and the residual risks in full.
 
-Linux retains the existing process/resource limits and has no OS privilege
-confinement.
+**On Linux, from the release after 1.10.9, the helper confines itself with
+Landlock**, before it reads a byte of the document. Up to then Linux had the
+process and resource limits only. The Linux helper needs no file once it is
+running (its parsers are pure Rust, and Linux has no text recogniser to load),
+so it is given none — with one exception, for scans, in the last point:
+
+- Landlock refuses every filesystem right the kernel knows, with no exception:
+  no file or folder can be opened, listed, written or made. Where the kernel
+  can, it also refuses TCP (6.7 and later), and connecting to abstract sockets
+  and signalling processes outside the helper (6.12 and later).
+- A system-call filter refuses creating a socket of any kind, and io_uring,
+  which could create one without that call. This is what keeps the network
+  out on kernels before 6.7, and keeps UDP out on every kernel, since
+  Landlock does not cover UDP.
+- Descriptors other than stdin, stdout and stderr are closed, the helper can
+  gain no privileges (`no_new_privs`), writes no core file, and starts with
+  none of the application's environment but `PATH` and `LD_LIBRARY_PATH`
+  (which an AppImage needs to find its own libraries).
+- A kernel without Landlock (before 5.13, or with it switched off) gets no
+  reading: the document is refused rather than read without the boundary.
+- **Scans, where Tesseract is installed.** For a PDF only, and only where
+  `/usr/bin/tesseract` and its language data exist, the helper looks for
+  them before it confines itself, and its Landlock rules then also allow,
+  read-only: reading and running `/usr/bin/tesseract`; reading and running
+  the system's library folders (`/usr/lib`, `/usr/lib64`, `/lib`, `/lib64`,
+  `/usr/libexec`), which the loader needs; reading the language-data
+  folder, the loader's cache, `/proc/cpuinfo` and `/sys/devices/system/cpu`.
+  Nothing a document holds, nothing under home or `/tmp`, and nothing
+  writable. Tesseract runs as the helper's child, so inside the same
+  Landlock rules and system-call filter, with none of its environment and
+  killed with it; it is handed each page as pixels on stdin, in a format
+  Sovatela writes, and answers on stdout. A compromised helper could in
+  turn run other programs in those library folders, held the same way. The
+  languages are the user's locale's (from a fixed list of European
+  languages) and English, among those installed. If the rules cannot be
+  added, the helper confines itself without them and a scan is refused as
+  where Tesseract is missing. Reading pages stops after 80 seconds, so the
+  pages read are kept rather than lost when the helper's limit ends it.
+
+Its limits: it has not been run yet. The policy's contents are unit-tested on
+any machine (every right handled, and the filter run through an interpreter),
+and a test that confines a process and tries to read, list, write and open
+sockets runs only on Linux, as does one that confines a process as a PDF
+helper, has Tesseract read a page where it is installed and tries to read,
+list and write; neither the code nor those tests have been compiled or run
+on Linux yet. The filter does not stop the helper signalling or
+tracing processes on kernels before 6.12 beyond what Landlock's own rule on
+tracing already does.
 
 ### Generated code
 
@@ -367,13 +415,34 @@ listener, with it nothing did, while the artifact still ran. Whether it holds
 in the installed release is a condition of publishing it, recorded in
 QA-1.10.7.
 
-**On Windows and Linux it is not blocked.** Every platform strips the link
-hints that reach out (`preconnect`, `dns-prefetch`, `prefetch`, `preload`,
-`modulepreload`, `prerender`) from an artifact before it runs, and neutralises
-them on links its script creates later, but a determined artifact can get
-past that. There, run artifacts only from chats you trust, which includes a
-chat file someone sent you. Windows has not been checked, and WebView2 most
-likely behaves as WebKit did.
+**On Windows and Linux, from the release after 1.10.9, it is blocked as
+well, but not yet confirmed on an installed build.** On Linux the window is
+WebKit too, and is given the same list, through WebKitGTK's content filters.
+On Windows the window is WebView2, which serves the app itself from
+`http://….localhost` addresses, so a list of that shape would block the app.
+Instead WebView2 is started with every connection sent to a proxy whose name
+cannot be looked up (`sovatela-no-network.invalid`), with the usual exemption
+for this computer's own addresses removed, and with every name lookup refused
+except the app's own `.localhost` names.
+
+**From the release after 1.10.9, every platform checks the block when the app
+starts.** Sovatela listens on a random port of 127.0.0.1, has the window
+preconnect, prefetch and look up a name on that port, and if anything
+arrives, artifacts are switched off and the panel says why. Until the check
+has passed, artifacts do not run; on macOS that is stricter than before,
+when the list only had to be in place. In a WebKit web view under the
+window's own policy, the check's preconnects reached the listener without the
+list and nothing did with it, so on macOS and Linux the check can tell the
+two apart. Whether WebView2 would connect from the window at all, which the
+check needs in order to mean anything there, has not been tried, and neither
+has either new block. Until the probe in `qa/artifact-ipc/` has passed on
+installed Windows and Linux builds, run artifacts there only from chats you
+trust, which includes a chat file someone sent you.
+
+Every platform also strips the link hints that reach out (`preconnect`,
+`dns-prefetch`, `prefetch`, `preload`, `modulepreload`, `prerender`) from an
+artifact before it runs, and neutralises them on links its script creates
+later. That is a second layer only: a determined artifact can get past it.
 
 **Checked against the installed 1.10.3 on macOS, on 2026-10-16**, and again
 by the independent review on the installed 1.10.6 on 2026-10-17, with the
@@ -536,7 +605,8 @@ that does and does not keep on the computer:
 ### The model Sovatela runs itself
 
 *Settings → Chat model → A model Sovatela runs on this computer* (Macs with
-Apple silicon only) has Sovatela download and run the engine itself
+Apple silicon, and from the release after 1.10.9 64-bit Intel or AMD Linux
+with kernel 6.7 or later) has Sovatela download and run the engine itself
 (`src-tauri/src/local_engine.rs`). Everything in the section above applies,
 and in addition:
 
@@ -570,9 +640,35 @@ and in addition:
   model is deleted, or by *Stop the model now*; after five idle minutes it
   unloads the model. An engine left running by a crash is stopped at the next
   start, and only if the recorded process really is this engine's program.
-- **Windows, Linux and Intel Macs** don't offer it. There is no Intel build of
-  this engine version, and neither of the other two has a sandbox for it yet;
-  the engine is not run unconfined in their place.
+- **On Linux** (from the release after 1.10.9) the engine is the same
+  release's CPU build for 64-bit Intel and AMD, pinned and checked the same
+  way, and the sandbox is built by Sovatela and applied between the fork and
+  the engine's first instruction (`src-tauri/src/engine_landlock.rs`).
+  Landlock allows reading and running the engine's folder and the system's
+  library folders; reading the one model file, its picture reader, the key
+  and a few system files the loader and the CPU code read (the CPU list, the
+  loader cache, OpenSSL's settings); reading and writing the scratch folder;
+  and binding the one TCP port. No folder in your home but those, no
+  outgoing TCP connection. A system-call filter allows only TCP over IPv4 and
+  a netlink interface lookup as sockets (so no UDP, which Landlock does not
+  cover), refuses a send that would open a TCP Fast Open connection, and
+  refuses io_uring; the engine also gets `no_new_privs` and no inherited
+  descriptors. Unlike on macOS, it could start another program from the
+  system's library folders, since it must be allowed to run code from them;
+  such a program inherits the same Landlock rules and filter, so it can reach
+  no more than the engine can. Landlock controls TCP only from kernel 6.7, so
+  on an older kernel the engine is not offered. **This has not been run on Linux yet:**
+  the rules and the filter are unit-tested on any machine, and a test that
+  starts a confined process and tries the port, another port, an outgoing
+  connection, UDP, the scratch folder and files outside it runs only on Linux.
+- **Windows and Intel Macs** don't offer it. There is no Intel Mac build of
+  this engine version, and Windows has no sandbox for it yet; the engine is
+  not run unconfined in their place. The candidate for Windows is an
+  AppContainer with no capabilities, reached through a socket file because
+  Windows blocks loopback TCP into an AppContainer; whether that works is
+  measured by `src-tauri/src/engine_windows_spike.rs`, run by hand on a
+  Windows machine (`.github/workflows/windows-engine-spike.yml`), and has not
+  been run yet.
 - **A model that reads pictures** (Ministral 3 3B, the default, or Qwen3-VL
   4B) comes with a second file, its picture reader, from the same repository
   at the same revision, pinned and checked like the model. The sandbox allows
@@ -612,18 +708,28 @@ When you grant a folder### Workspace
 When you grant a folder, writes are confined to it, the model asks before every
 write, and it never deletes. Path traversal out of the granted root is blocked.
 
-**Searching it** (`search_workspace`, `src-tauri/src/workspace_search.rs`). On a
-Mac the words go to Spotlight through `mdfind -onlyin <folder>`, answered from
-the Mac's local index; Sovatela keeps no index of its own. The search words come
-from the model, so only letters and digits are passed on, and nothing in them
-can widen or break the query. Every file found is checked against the same
-rules as a read — inside the folder, no hidden or linked path, contents on this
-computer rather than only in iCloud — and read the same way, documents through
-the confined helper, before passages are cut from it. A walk of the folder runs
-beside Spotlight (file names and plain-text files), because Spotlight's index
-can be missing or behind without saying so; when Spotlight finds nothing, the
-walk opens up to 40 of the newest documents itself, within 25 seconds. Searching
-closes web access for the rest of the turn, as reading does.
+**Searching it** (`search_workspace`, `src-tauri/src/workspace_search.rs`). The
+words go to the system's own index, answered from the computer's local index;
+Sovatela keeps no index of its own. On a Mac that is Spotlight, through
+`mdfind -onlyin <folder>`. From the release after 1.10.9, on Windows it is
+Windows Search, asked in its SQL through PowerShell's built-in OLE DB connector
+with the query held to the folder by `SCOPE`: the script is fixed and passed
+encoded, and the query reaches it in an environment variable, never in the
+script or a command line. On Linux it is Baloo (`baloosearch6 -d <folder>`) or,
+without it, Tracker (`localsearch search` or `tracker3 search`), whose answers
+are filtered to the folder. Each program is started from its fixed path, with
+no shell. The search words come from the model, so only letters and digits are
+passed on, and nothing in them can widen or break any of these queries; the
+folder's own quotes are doubled in the Windows query. Every file found is
+checked against the same rules as a read — inside the folder, no hidden or
+linked path, contents on this computer rather than only in iCloud — and read
+the same way, documents through the confined helper, before passages are cut
+from it. A walk of the folder runs beside the index (file names and plain-text
+files), because an index can be missing or behind without saying so; when the
+index finds nothing, the walk opens up to 40 of the newest documents itself,
+within 25 seconds. Searching closes web access for the rest of the turn, as
+reading does. The Windows and Linux indexes have not yet been tried on those
+systems; where one fails, the walk is what searches.
 
 **In 1.10.3 and earlier** the question named the file and its size, not its
 contents; any path inside the folder was accepted, hidden folders such as

@@ -448,7 +448,7 @@
     }
   }
 
-  // The engine Sovatela runs itself (Macs with Apple silicon).
+  // The engine Sovatela runs itself (Macs with Apple silicon; Linux with kernel 6.7+).
   let builtin = $state(null); // get_builtin_engine's answer
   let builtinModel = $state("");
   let download = $state(null); // { stage, done, total } while downloading
@@ -1863,8 +1863,9 @@
   {#if picturesHere}
     {#if builtin && !builtin.supported}
       <p class="warn-text" data-testid="pictures-here-unsupported">
-        Sovatela can run a model itself only on Macs with Apple silicon, so
-        pictures can't be read on this computer.
+        Sovatela can run a model itself only on Macs with Apple silicon and
+        on 64-bit Intel or AMD Linux with kernel 6.7 or later, so pictures
+        can't be read on this computer.
       </p>
     {:else if builtin && pictureReader && builtin.engine_installed}
       <p class="hint" role="status" data-testid="pictures-here-ready">
@@ -1898,16 +1899,19 @@
 {#snippet builtinSection()}
   {#if builtin && !builtin.supported}
     <p class="warn-text" data-testid="builtin-unsupported">
-      Sovatela can run a model itself on Macs with Apple silicon. On this
-      computer, use an engine you run yourself instead.
+      Sovatela can run a model itself on Macs with Apple silicon, and on
+      64-bit Intel or AMD Linux with kernel 6.7 or later. On this computer,
+      use an engine you run yourself instead.
     </p>
   {:else if builtin}
     <p class="hint" data-testid="builtin-hint">
       Sovatela downloads llama.cpp's engine ({builtin.engine_version}, from
       GitHub) and the model you choose (from Hugging Face), and keeps each only
       if it matches the checksum built into Sovatela. Nothing from your chats
-      goes with the downloads. The engine runs in a macOS sandbox: it can't
-      reach the internet, read your files or start other programs; it answers
+      goes with the downloads. {platform === "linux"
+        ? "The engine runs in a Linux sandbox (Landlock and a system-call filter): it can't reach the internet or read your files, and anything it started would be held in the same sandbox;"
+        : "The engine runs in a macOS sandbox: it can't reach the internet, read your files or start other programs;"}
+      it answers
       only Sovatela, with a key made fresh each time; and it stops when you quit
       Sovatela, or after five idle minutes it gives its memory back.
     </p>
@@ -2557,10 +2561,15 @@
   </p>
   <p class="hint" data-testid="workspace-search-hint">
     The assistant can also <strong>search the text of every file</strong> in
-    the folder, PDFs and Office documents included. On a Mac it asks
-    Spotlight, the Mac's own index, so Sovatela keeps no index of its own;
-    where Spotlight hasn't indexed the folder it looks through the files
-    itself, more slowly. Either way the search stays on this computer, and
+    the folder, PDFs and Office documents included. It asks the system's own
+    index ({platform === "macos"
+      ? "Spotlight"
+      : platform === "windows"
+        ? "Windows Search"
+        : "Baloo or Tracker, if one is installed"}), so Sovatela keeps no index
+    of its own; where the index hasn't reached the folder it looks through
+    the files itself, more slowly. Either way the search
+    stays on this computer, and
     once the assistant has searched or read your files, it can't use the web
     for the rest of that reply.
   </p>

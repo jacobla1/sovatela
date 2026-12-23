@@ -3,7 +3,18 @@
 //! macOS uses Seatbelt, before stdin is consumed. Its parent owns two private
 //! directories so it can clean them after killing the child. Vision uses both
 //! Darwin's temporary and cache paths; TMPDIR alone does not redirect the latter.
-//! Other platforms retain the existing process/resource boundary for now.
+//!
+//! Linux uses Landlock and a system-call filter, also before stdin is
+//! consumed. The Linux helper needs nothing from the filesystem once it is
+//! running: its parsers are pure Rust, and there is no text recogniser to
+//! load (`ocr`). So the Landlock ruleset handles every filesystem right the
+//! kernel knows and grants none of them, and refuses TCP and, where the kernel
+//! can, abstract sockets and signals to processes outside it. Landlock does not
+//! cover UDP, nor TCP before kernel 6.7, so a filter also refuses creating a
+//! socket at all, and io_uring, which can create one without the system call.
+//! A kernel without Landlock gets no reading: the helper refuses the document
+//! rather than run without the boundary. Windows confines from the parent
+//! instead (`doc_confinement_windows`).
 
 #[cfg(target_os = "macos")]
 mod macos {
@@ -370,3 +381,521 @@ mod macos {
 
 #[cfg(target_os = "macos")]
 pub use macos::{enter, Prepared};
+
+/// The Linux confinement as data. Compiled everywhere, so that what it
+/// refuses can be tested on any machine; applied only on Linux.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) mod linux_policy {
+    /// Landlock filesystem rights, by the version of its interface that
+    /// introduced them (linux/landlock.h).
+    pub const FS_V1: u64 = (1 << 13) - 1; // execute .. make_sym
+    pub const FS_REFER: u64 = 1 << 13; // version 2
+    pub const FS_TRUNCATE: u64 = 1 << 14; // version 3
+    pub const FS_IOCTL_DEV: u64 = 1 << 15; // version 5
+    pub const NET_BIND_TCP: u64 = 1 << 0; // version 4
+    pub const NET_CONNECT_TCP: u64 = 1 << 1; // version 4
+    pub const SCOPE_ABSTRACT_UNIX: u64 = 1 << 0; // version 6
+    pub const SCOPE_SIGNAL: u64 = 1 << 1; // version 6
+
+    /// `struct landlock_ruleset_attr`. Passed whole to every kernel: one
+    /// that knows fewer fields accepts the larger struct as long as the
+    /// fields it does not know are zero, which `ruleset` sees to.
+    #[repr(C)]
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+    pub struct RulesetAttr {
+        pub handled_access_fs: u64,
+        pub handled_access_net: u64,
+        pub scoped: u64,
+    }
+
+    /// Everything this kernel's Landlock can refuse. No rule is added
+    /// afterwards, so every right handled here is refused outright.
+    pub fn ruleset(version: i64) -> RulesetAttr {
+        let mut fs = FS_V1;
+        if version >= 2 {
+            fs |= FS_REFER;
+        }
+        if version >= 3 {
+            fs |= FS_TRUNCATE;
+        }
+        if version >= 5 {
+            fs |= FS_IOCTL_DEV;
+        }
+        RulesetAttr {
+            handled_access_fs: fs,
+            handled_access_net: if version >= 4 {
+                NET_BIND_TCP | NET_CONNECT_TCP
+            } else {
+                0
+            },
+            scoped: if version >= 6 {
+                SCOPE_ABSTRACT_UNIX | SCOPE_SIGNAL
+            } else {
+                0
+            },
+        }
+    }
+
+    /// `struct sock_filter`: one classic BPF instruction.
+    #[repr(C)]
+    #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+    pub struct Insn {
+        pub code: u16,
+        pub jt: u8,
+        pub jf: u8,
+        pub k: u32,
+    }
+
+    pub const LD_W_ABS: u16 = 0x20; // BPF_LD | BPF_W | BPF_ABS
+    pub const JEQ_K: u16 = 0x15; // BPF_JMP | BPF_JEQ | BPF_K
+    pub const JGE_K: u16 = 0x35; // BPF_JMP | BPF_JGE | BPF_K
+    pub const RET_K: u16 = 0x06; // BPF_RET | BPF_K
+    pub const KILL_PROCESS: u32 = 0x8000_0000;
+    pub const ERRNO_EPERM: u32 = 0x0005_0000 | 1;
+    pub const ALLOW: u32 = 0x7fff_0000;
+    /// Offsets into `struct seccomp_data`.
+    pub const NR: u32 = 0;
+    pub const ARCH: u32 = 4;
+    /// Set in the number of every x32 system call on x86_64.
+    pub const X32_BIT: u32 = 0x4000_0000;
+
+    /// A processor's system-call numbers, as the filter needs them.
+    #[derive(Debug, Clone, Copy)]
+    pub struct Arch {
+        pub audit: u32,
+        pub socket: u32,
+        pub io_uring_setup: u32,
+    }
+    pub const X86_64: Arch = Arch {
+        audit: 0xC000_003E,
+        socket: 41,
+        io_uring_setup: 425,
+    };
+    pub const AARCH64: Arch = Arch {
+        audit: 0xC000_00B7,
+        socket: 198,
+        io_uring_setup: 425,
+    };
+
+    /// No new socket, by any route. A call from another processor's
+    /// convention, or an x32 call, ends the process: those are numbered
+    /// differently, so the checks below would not mean what they say.
+    pub fn no_sockets(arch: Arch) -> Vec<Insn> {
+        let i = |code, jt, jf, k| Insn { code, jt, jf, k };
+        vec![
+            i(LD_W_ABS, 0, 0, ARCH),
+            i(JEQ_K, 1, 0, arch.audit),
+            i(RET_K, 0, 0, KILL_PROCESS),
+            i(LD_W_ABS, 0, 0, NR),
+            i(JGE_K, 0, 1, X32_BIT),
+            i(RET_K, 0, 0, KILL_PROCESS),
+            i(JEQ_K, 2, 0, arch.socket),
+            i(JEQ_K, 1, 0, arch.io_uring_setup),
+            i(RET_K, 0, 0, ALLOW),
+            i(RET_K, 0, 0, ERRNO_EPERM),
+        ]
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        /// Classic BPF, as much of it as `no_sockets` uses.
+        fn run(program: &[Insn], nr: u32, arch: u32) -> u32 {
+            let (mut pc, mut acc) = (0usize, 0u32);
+            loop {
+                let insn = program[pc];
+                pc += 1;
+                match insn.code {
+                    LD_W_ABS => {
+                        acc = match insn.k {
+                            NR => nr,
+                            ARCH => arch,
+                            other => panic!("load from {other}"),
+                        }
+                    }
+                    JEQ_K | JGE_K => {
+                        let taken = if insn.code == JEQ_K {
+                            acc == insn.k
+                        } else {
+                            acc >= insn.k
+                        };
+                        pc += usize::from(if taken { insn.jt } else { insn.jf });
+                    }
+                    RET_K => return insn.k,
+                    other => panic!("instruction {other:#x}"),
+                }
+            }
+        }
+
+        #[test]
+        fn the_filter_refuses_sockets_and_io_uring_and_nothing_else() {
+            for arch in [X86_64, AARCH64] {
+                let program = no_sockets(arch);
+                assert!(program.len() < 4096);
+                assert_eq!(run(&program, arch.socket, arch.audit), ERRNO_EPERM);
+                assert_eq!(run(&program, arch.io_uring_setup, arch.audit), ERRNO_EPERM);
+                // read, write, mmap, exit_group and the like are untouched.
+                for nr in [0, 1, 9, 60, 63, 64, 222, 231, 94] {
+                    if nr != arch.socket && nr != arch.io_uring_setup {
+                        assert_eq!(run(&program, nr, arch.audit), ALLOW, "{nr}");
+                    }
+                }
+                assert_eq!(run(&program, arch.socket, 0x4000_0003), KILL_PROCESS);
+                assert_eq!(run(&program, X32_BIT | 41, arch.audit), KILL_PROCESS);
+            }
+        }
+
+        #[test]
+        fn every_right_the_kernel_knows_is_handled_and_no_unknown_one() {
+            assert_eq!(
+                ruleset(1),
+                RulesetAttr {
+                    handled_access_fs: 0x1fff,
+                    ..Default::default()
+                }
+            );
+            assert_eq!(ruleset(3).handled_access_fs, 0x7fff);
+            assert_eq!(ruleset(3).handled_access_net, 0);
+            assert_eq!(
+                ruleset(4),
+                RulesetAttr {
+                    handled_access_fs: 0x7fff,
+                    handled_access_net: 3,
+                    scoped: 0
+                }
+            );
+            assert_eq!(
+                ruleset(6),
+                RulesetAttr {
+                    handled_access_fs: 0xffff,
+                    handled_access_net: 3,
+                    scoped: 3
+                }
+            );
+            // A newer kernel than this code knows gets what this code knows.
+            assert_eq!(ruleset(9), ruleset(6));
+            assert_eq!(std::mem::size_of::<RulesetAttr>(), 24);
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+mod linux {
+    use super::linux_policy as policy;
+    use std::io;
+    use std::process::Command;
+
+    #[cfg(target_arch = "x86_64")]
+    const ARCH: Option<policy::Arch> = Some(policy::X86_64);
+    #[cfg(target_arch = "aarch64")]
+    const ARCH: Option<policy::Arch> = Some(policy::AARCH64);
+    #[cfg(not(any(target_arch = "x86_64", target_arch = "aarch64")))]
+    const ARCH: Option<policy::Arch> = None;
+
+    const LANDLOCK_CREATE_RULESET_VERSION: u32 = 1;
+
+    fn failure(message: String) -> io::Error {
+        io::Error::other(message)
+    }
+
+    fn os_failure(what: &str) -> io::Error {
+        failure(format!("{what} ({})", io::Error::last_os_error()))
+    }
+
+    /// The parent's side: none of the application's environment but what
+    /// starting the binary needs. An AppImage finds its own libraries through
+    /// `LD_LIBRARY_PATH`, so that one is kept. Besides, the languages a scan
+    /// is read in (`ocr::tesseract`), worked out here from the locale and
+    /// passed as Tesseract's names only.
+    pub fn configure(command: &mut Command) {
+        let kept: Vec<_> = ["PATH", "LD_LIBRARY_PATH"]
+            .into_iter()
+            .filter_map(|name| std::env::var_os(name).map(|value| (name, value)))
+            .collect();
+        command
+            .env_clear()
+            .envs(kept)
+            .env(
+                crate::ocr::tesseract::LANGUAGES_ENV,
+                crate::ocr::tesseract::for_helper(),
+            )
+            .current_dir("/");
+    }
+
+    /// Nothing to clean up on Linux; held so the helper reads the same on
+    /// every platform.
+    pub struct Active;
+
+    /// Must run on the helper's main thread before any other thread exists
+    /// and before parsing any input. Landlock and the filter bind the calling
+    /// thread and the threads it starts afterwards, not threads already
+    /// running, so it refuses to run beside another thread.
+    pub fn enter() -> io::Result<Active> {
+        let threads = std::fs::read_dir("/proc/self/task")
+            .map_err(|e| failure(format!("could not count threads ({e})")))?
+            .count();
+        if threads != 1 {
+            return Err(failure(format!("{threads} threads are running, not one")));
+        }
+        confine()?;
+        Ok(Active)
+    }
+
+    /// The confinement itself, for the calling thread and what it starts.
+    pub(super) fn confine() -> io::Result<()> {
+        let version = unsafe {
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                std::ptr::null::<policy::RulesetAttr>(),
+                0usize,
+                LANDLOCK_CREATE_RULESET_VERSION,
+            )
+        };
+        if version < 1 {
+            return Err(os_failure("this system does not offer Landlock"));
+        }
+        let arch =
+            ARCH.ok_or_else(|| failure("no system-call filter for this processor".into()))?;
+
+        // Only stdin, stdout and stderr stay open.
+        if unsafe { libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, 0u32) } != 0 {
+            return Err(os_failure("could not close inherited descriptors"));
+        }
+        // A crash leaves no core file holding the document.
+        let none = libc::rlimit {
+            rlim_cur: 0,
+            rlim_max: 0,
+        };
+        if unsafe { libc::setrlimit(libc::RLIMIT_CORE, &none) } != 0 {
+            return Err(os_failure("could not refuse core files"));
+        }
+        let zero: libc::c_ulong = 0;
+        if unsafe {
+            libc::prctl(
+                libc::PR_SET_NO_NEW_PRIVS,
+                1 as libc::c_ulong,
+                zero,
+                zero,
+                zero,
+            )
+        } != 0
+        {
+            return Err(os_failure("could not refuse new privileges"));
+        }
+
+        let attr = policy::ruleset(version);
+        let ruleset = unsafe {
+            libc::syscall(
+                libc::SYS_landlock_create_ruleset,
+                &attr as *const policy::RulesetAttr,
+                std::mem::size_of::<policy::RulesetAttr>(),
+                0u32,
+            )
+        };
+        if ruleset < 0 {
+            return Err(os_failure("could not create the Landlock ruleset"));
+        }
+        let ruleset = ruleset as libc::c_int;
+        // For a PDF, where Tesseract is installed: let it be read and run, and
+        // let it read its libraries and language data (`ocr::tesseract::rules`).
+        // If any of that cannot be allowed, the ruleset is started again
+        // without it, and a scan is then refused as on a system without
+        // Tesseract rather than every PDF being refused.
+        let mut tesseract = false;
+        let ruleset = match crate::ocr::tesseract::ready() {
+            Some(Ok(setup)) => {
+                let rules = crate::ocr::tesseract::rules(setup, attr.handled_access_fs);
+                match crate::engine_landlock::linux::add_rules(ruleset, &rules) {
+                    Ok(()) => {
+                        tesseract = true;
+                        ruleset
+                    }
+                    Err(why) => {
+                        eprintln!("Tesseract will not be used: {why}");
+                        unsafe { libc::close(ruleset) };
+                        let fresh = unsafe {
+                            libc::syscall(
+                                libc::SYS_landlock_create_ruleset,
+                                &attr as *const policy::RulesetAttr,
+                                std::mem::size_of::<policy::RulesetAttr>(),
+                                0u32,
+                            )
+                        };
+                        if fresh < 0 {
+                            return Err(os_failure("could not create the Landlock ruleset"));
+                        }
+                        fresh as libc::c_int
+                    }
+                }
+            }
+            _ => ruleset,
+        };
+        let restricted = unsafe { libc::syscall(libc::SYS_landlock_restrict_self, ruleset, 0u32) };
+        let restrict_error = io::Error::last_os_error();
+        unsafe { libc::close(ruleset) };
+        if restricted != 0 {
+            return Err(failure(format!(
+                "could not apply the Landlock ruleset ({restrict_error})"
+            )));
+        }
+        if tesseract {
+            crate::ocr::tesseract::grant();
+        }
+
+        let mut program: Vec<libc::sock_filter> = policy::no_sockets(arch)
+            .into_iter()
+            .map(|i| libc::sock_filter {
+                code: i.code,
+                jt: i.jt,
+                jf: i.jf,
+                k: i.k,
+            })
+            .collect();
+        let filter = libc::sock_fprog {
+            len: program.len() as libc::c_ushort,
+            filter: program.as_mut_ptr(),
+        };
+        if unsafe {
+            libc::prctl(
+                libc::PR_SET_SECCOMP,
+                libc::SECCOMP_MODE_FILTER as libc::c_ulong,
+                &filter as *const libc::sock_fprog,
+            )
+        } != 0
+        {
+            return Err(os_failure("could not install the system-call filter"));
+        }
+        Ok(())
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn the_filter_numbers_are_this_systems() {
+            let arch = ARCH.unwrap();
+            assert_eq!(i64::from(arch.socket), libc::SYS_socket);
+            assert_eq!(i64::from(arch.io_uring_setup), libc::SYS_io_uring_setup);
+        }
+
+        #[test]
+        fn the_parent_passes_on_only_what_starting_needs() {
+            let mut command = Command::new("true");
+            configure(&mut command);
+            let names: Vec<_> = command
+                .get_envs()
+                .filter(|(_, value)| value.is_some())
+                .map(|(name, _)| name.to_string_lossy().into_owned())
+                .collect();
+            assert!(
+                names.iter().all(|n| n == "PATH"
+                    || n == "LD_LIBRARY_PATH"
+                    || n == "SOVATELA_OCR_LANGUAGES"),
+                "{names:?}"
+            );
+            assert_eq!(command.get_current_dir(), Some(std::path::Path::new("/")));
+        }
+
+        const PROBE: &str = "SOVATELA_TEST_LANDLOCK_PROBE";
+        const NAME: &str =
+            "doc_confinement::linux::tests::a_confined_helper_reaches_no_file_and_no_socket";
+
+        /// Re-runs itself in a child, which confines its test thread and
+        /// tries what a hostile document would want: read a file, list a
+        /// folder, write one, open a socket of either kind.
+        #[test]
+        fn a_confined_helper_reaches_no_file_and_no_socket() {
+            let scratch =
+                std::env::temp_dir().join(format!("sovatela-landlock-{}", std::process::id()));
+            if std::env::var_os(PROBE).is_some() {
+                let target = std::path::PathBuf::from(std::env::var_os(PROBE).unwrap());
+                if let Err(e) = confine() {
+                    println!("PROBE failed {e}");
+                    return;
+                }
+                let read = std::fs::read("/proc/self/status").is_ok()
+                    || std::fs::read("/etc/passwd").is_ok();
+                let list = std::fs::read_dir("/").is_ok();
+                let write = std::fs::write(&target, b"x").is_ok();
+                let udp = std::net::UdpSocket::bind("127.0.0.1:0").is_ok();
+                let tcp = std::net::TcpListener::bind("127.0.0.1:0").is_ok();
+                println!("PROBE read={read} list={list} write={write} udp={udp} tcp={tcp}");
+                return;
+            }
+            let out = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", NAME, "--nocapture", "--test-threads=1"])
+                .env(PROBE, &scratch)
+                .output()
+                .unwrap();
+            let _ = std::fs::remove_file(&scratch);
+            let text = String::from_utf8_lossy(&out.stdout);
+            let line = text
+                .lines()
+                .find(|l| l.starts_with("PROBE "))
+                .unwrap_or_else(|| panic!("no probe line: {text}"));
+            assert_eq!(
+                line,
+                "PROBE read=false list=false write=false udp=false tcp=false"
+            );
+        }
+
+        const OCR_PROBE: &str = "SOVATELA_TEST_TESSERACT_PROBE";
+        const OCR_NAME: &str =
+            "doc_confinement::linux::tests::a_confined_helper_runs_tesseract_and_still_reaches_nothing_else";
+
+        /// Where Tesseract is installed: a child confined as a PDF helper is
+        /// can start it and have a page read, and still cannot read a file,
+        /// list a folder or write one. Says so and passes where it is not.
+        #[test]
+        fn a_confined_helper_runs_tesseract_and_still_reaches_nothing_else() {
+            if !std::path::Path::new(crate::ocr::tesseract::PROGRAM).is_file() {
+                eprintln!("Tesseract is not installed here; nothing to probe");
+                return;
+            }
+            let scratch =
+                std::env::temp_dir().join(format!("sovatela-tesseract-{}", std::process::id()));
+            if std::env::var_os(OCR_PROBE).is_some() {
+                let target = std::path::PathBuf::from(std::env::var_os(OCR_PROBE).unwrap());
+                crate::ocr::tesseract::offer();
+                if let Err(e) = confine() {
+                    println!("PROBE failed {e}");
+                    return;
+                }
+                let granted = crate::ocr::tesseract::granted();
+                // A white page: nothing to read, but Tesseract must start,
+                // load its libraries and its language data, and answer.
+                let page = crate::ocr::read_pixels(600, 800, vec![255; 600 * 800 * 3]);
+                let ran = match &page {
+                    Ok(_) => "true".to_string(),
+                    Err(why) => format!("false ({why})"),
+                };
+                let read = std::fs::read("/etc/passwd").is_ok();
+                let list = std::fs::read_dir("/home").is_ok();
+                let write = std::fs::write(&target, b"x").is_ok();
+                println!("PROBE granted={granted} ran={ran} read={read} list={list} write={write}");
+                return;
+            }
+            let out = Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", OCR_NAME, "--nocapture", "--test-threads=1"])
+                .env(OCR_PROBE, &scratch)
+                .env(crate::ocr::tesseract::LANGUAGES_ENV, "eng")
+                .output()
+                .unwrap();
+            let _ = std::fs::remove_file(&scratch);
+            let text = String::from_utf8_lossy(&out.stdout);
+            let line = text
+                .lines()
+                .find(|l| l.starts_with("PROBE "))
+                .unwrap_or_else(|| panic!("no probe line: {text}"));
+            assert_eq!(
+                line,
+                "PROBE granted=true ran=true read=false list=false write=false"
+            );
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+pub use linux::{configure, enter};

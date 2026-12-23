@@ -51,6 +51,29 @@
 /// a model ends up confidently answering from half a contract.
 pub const MAX_OCR_PAGES: usize = 20;
 
+/// How long reading pages may go on before the rest are left unread. The
+/// parent kills the helper at `doc_sandbox::PDF_TIME_LIMIT` (120 s), which
+/// would lose every page already read; this stops well short of it, leaving
+/// room for the page in progress. Vision reads a page in a second or two and
+/// never comes near it; Tesseract, on Linux, can take several.
+const OCR_TIME_BUDGET: std::time::Duration = std::time::Duration::from_secs(80);
+
+/// A page reached after the budget is accounted for, not read.
+fn in_time(
+    elapsed: std::time::Duration,
+    read: impl FnOnce() -> Result<String, String>,
+) -> Result<String, String> {
+    if elapsed > OCR_TIME_BUDGET {
+        Err(
+            "there was no time left to read it — reading a scan is slow; ask for \
+             fewer pages at a time"
+                .to_string(),
+        )
+    } else {
+        read()
+    }
+}
+
 /// Largest image this will decode, in pixels.
 ///
 /// The declared dimensions come from the file, and multiplying them is how a
@@ -128,7 +151,10 @@ fn unsupported_chain(filters: &[String]) -> Option<String> {
 /// code by the compiler's reckoning and correct by ours — the decoding above it
 /// still has to bound and validate what it reads, because the refusal it
 /// produces is the answer that platform gives.
-#[cfg_attr(not(any(target_os = "macos", target_os = "windows")), allow(dead_code))]
+#[cfg_attr(
+    not(any(target_os = "macos", target_os = "windows", target_os = "linux")),
+    allow(dead_code)
+)]
 #[cfg_attr(test, derive(Debug))]
 struct Page {
     width: u32,
@@ -459,7 +485,8 @@ fn widen_gray(gray: &[u8]) -> Vec<u8> {
 // out. Everything around it — finding the scan, decoding it, the page cap, the
 // bounds, the ordering against the ordinary extraction — is shared.
 //
-// The recogniser is the operating system's or there is none. Models were
+// The recogniser is the operating system's, or on Linux Tesseract where the
+// system has it installed, or there is none. Models were
 // bundled for a while as a floor for Linux, and were removed in 1.8.4 for two
 // reasons that each stand on their own: the licence for the exact artifacts
 // that worked could not be established — the only statement anywhere covers
@@ -474,6 +501,8 @@ enum Engine {
     Vision,
     #[cfg(target_os = "windows")]
     Windows(windows::Media::Ocr::OcrEngine),
+    #[cfg(target_os = "linux")]
+    Tesseract(&'static tesseract::Setup),
 }
 
 impl Engine {
@@ -546,9 +575,20 @@ impl Engine {
             })
     }
 
-    /// Linux, and anything else. There is no system text recogniser to ask —
-    /// nothing in freedesktop, GNOME or KDE offers one.
-    #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+    /// Linux: there is no system text recogniser to ask — nothing in
+    /// freedesktop, GNOME or KDE offers one — but Tesseract, where the system
+    /// has it installed, and only once the helper's confinement lets it run.
+    #[cfg(target_os = "linux")]
+    fn system() -> Result<Self, String> {
+        match tesseract::ready() {
+            Some(Ok(setup)) if tesseract::granted() => Ok(Engine::Tesseract(setup)),
+            Some(Err(why)) => Err(why.clone()),
+            _ => Err(NO_RECOGNISER.to_string()),
+        }
+    }
+
+    /// Anything else has no recogniser to ask.
+    #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
     fn system() -> Result<Self, String> {
         Err(NO_RECOGNISER.to_string())
     }
@@ -559,6 +599,8 @@ impl Engine {
             Engine::Vision => vision_read(page),
             #[cfg(target_os = "windows")]
             Engine::Windows(engine) => windows_read(engine, page),
+            #[cfg(target_os = "linux")]
+            Engine::Tesseract(setup) => tesseract_read(setup, page),
             // Where the system has no recogniser this enum has no variants at
             // all, so no value of it can exist and this cannot be called — but
             // a `match` over a *reference* must still be exhaustive, because a
@@ -570,7 +612,7 @@ impl Engine {
             // An error rather than `unreachable!`, so that adding a variant one
             // day without a reader for it refuses a page instead of aborting
             // the helper.
-            #[cfg(not(any(target_os = "macos", target_os = "windows")))]
+            #[cfg(not(any(target_os = "macos", target_os = "windows", target_os = "linux")))]
             _ => {
                 let _ = page;
                 Err(NO_RECOGNISER.to_string())
@@ -585,7 +627,7 @@ impl Engine {
 /// before any of this existed, and it told someone holding a scan nothing they
 /// could act on.
 ///
-/// Only Linux reaches it now. macOS always has Vision, and Windows says
+/// Only Linux without Tesseract reaches it now. macOS always has Vision, and Windows says
 /// something more specific — which language pack is missing, or which code the
 /// Runtime failed with — rather than claiming the machine has no recogniser at
 /// all. Kept as a constant on every platform because the tests below check its
@@ -593,9 +635,389 @@ impl Engine {
 #[cfg_attr(any(target_os = "macos", target_os = "windows"), allow(dead_code))]
 const NO_RECOGNISER: &str = "\
 This PDF is a picture of a page rather than a page with text in it. Reading one \
-needs a text recogniser built into the operating system: macOS and Windows have \
-one, and this system does not. Put the file through an OCR tool first — \
-`ocrmypdf` does it from the command line — and attach the result.";
+needs a text recogniser: macOS and Windows have one built in, and on Linux \
+Sovatela uses Tesseract where it is installed (the `tesseract-ocr` package), \
+which this system does not have. Install it, or put the file through an OCR \
+tool first — `ocrmypdf` does it from the command line — and attach the result.";
+
+/// Tesseract on Linux: where it is, which languages it reads, and the rules
+/// that let the confined document helper start it.
+///
+/// Compiled everywhere, so what it decides is tested on every machine; used
+/// only on Linux. Tesseract runs as a child of the document helper and so
+/// inside the helper's own confinement (`doc_confinement`), which for a PDF
+/// and only when Tesseract is installed also allows reading and running it,
+/// reading the system's libraries and reading its language data. It still
+/// reaches no other file, writes nothing and opens no socket. It is handed
+/// the page as pixels on stdin, in a format written here, and answers on
+/// stdout.
+#[cfg_attr(not(target_os = "linux"), allow(dead_code))]
+pub(crate) mod tesseract {
+    use crate::engine_landlock::{Rule, EXECUTE, READ_DIR, READ_FILE, SYSTEM_CODE};
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::OnceLock;
+
+    /// The one place Tesseract is looked for: the distribution's own.
+    pub const PROGRAM: &str = "/usr/bin/tesseract";
+    /// Where distributions put its language data, newest layout first.
+    pub const DATA_DIRS: &[&str] = &[
+        "/usr/share/tesseract-ocr/5/tessdata",
+        "/usr/share/tesseract-ocr/4.00/tessdata",
+        "/usr/share/tessdata",
+        "/usr/share/tesseract/tessdata",
+    ];
+    /// The languages the parent's locale asks for, passed to the helper,
+    /// whose environment is otherwise cleared.
+    pub const LANGUAGES_ENV: &str = "SOVATELA_OCR_LANGUAGES";
+    /// At most this many languages are read at once; each slows the reading.
+    const MAX_LANGUAGES: usize = 3;
+    /// The most text taken from one page.
+    pub const MAX_PAGE_TEXT: u64 = 1024 * 1024;
+
+    /// A language's two-letter code and Tesseract's name for it.
+    const LANGUAGES: &[(&str, &str)] = &[
+        ("bg", "bul"),
+        ("ca", "cat"),
+        ("cs", "ces"),
+        ("da", "dan"),
+        ("de", "deu"),
+        ("el", "ell"),
+        ("en", "eng"),
+        ("es", "spa"),
+        ("et", "est"),
+        ("eu", "eus"),
+        ("fi", "fin"),
+        ("fr", "fra"),
+        ("ga", "gle"),
+        ("gl", "glg"),
+        ("hr", "hrv"),
+        ("hu", "hun"),
+        ("is", "isl"),
+        ("it", "ita"),
+        ("lt", "lit"),
+        ("lv", "lav"),
+        ("mt", "mlt"),
+        ("nb", "nor"),
+        ("nl", "nld"),
+        ("nn", "nor"),
+        ("no", "nor"),
+        ("pl", "pol"),
+        ("pt", "por"),
+        ("ro", "ron"),
+        ("sk", "slk"),
+        ("sl", "slv"),
+        ("sv", "swe"),
+        ("uk", "ukr"),
+    ];
+
+    /// Tesseract's languages for these locale settings (`LANGUAGE`, `LC_ALL`,
+    /// `LC_MESSAGES`, `LANG`, most important first), English last. Unknown
+    /// languages are left out, so only names from the table above come out.
+    pub fn wanted<'a>(settings: impl IntoIterator<Item = &'a str>) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = Vec::new();
+        for setting in settings {
+            for locale in setting.split(':') {
+                let code: String = locale
+                    .chars()
+                    .take_while(char::is_ascii_alphabetic)
+                    .collect::<String>()
+                    .to_ascii_lowercase();
+                if let Some((_, name)) = LANGUAGES.iter().find(|(c, _)| *c == code) {
+                    if !out.contains(name) {
+                        out.push(name);
+                    }
+                }
+            }
+        }
+        out.retain(|l| *l != "eng");
+        out.push("eng");
+        out
+    }
+
+    /// What the parent sends the helper: the languages for its locale, in
+    /// Tesseract's names, joined by `+`.
+    pub fn for_helper() -> String {
+        let settings: Vec<String> = ["LANGUAGE", "LC_ALL", "LC_MESSAGES", "LANG"]
+            .iter()
+            .filter_map(|name| std::env::var(name).ok())
+            .collect();
+        wanted(settings.iter().map(String::as_str)).join("+")
+    }
+
+    /// What the helper makes of that: names from the table only, English if
+    /// none.
+    pub fn passed(setting: Option<&str>) -> Vec<&'static str> {
+        let mut out: Vec<&'static str> = Vec::new();
+        for part in setting.unwrap_or("").split('+') {
+            if let Some((_, name)) = LANGUAGES.iter().find(|(_, n)| *n == part) {
+                if !out.contains(name) {
+                    out.push(name);
+                }
+            }
+        }
+        if out.is_empty() {
+            out.push("eng");
+        }
+        out
+    }
+
+    /// The `-l` argument: the wanted languages that are installed, at most
+    /// three; else English; else the first language installed. `None` when
+    /// nothing is installed. Only names that are letters reach it.
+    pub fn choose(wanted: &[&str], installed: &[String]) -> Option<String> {
+        let usable = |l: &str| {
+            !l.is_empty()
+                && l.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+                && l != "osd"
+                && l != "equ"
+        };
+        let mut chosen: Vec<&str> = wanted
+            .iter()
+            .copied()
+            .filter(|w| installed.iter().any(|i| i == w))
+            .take(MAX_LANGUAGES)
+            .collect();
+        if chosen.is_empty() {
+            let mut sorted: Vec<&String> = installed.iter().filter(|l| usable(l)).collect();
+            sorted.sort();
+            chosen.extend(sorted.first().map(|l| l.as_str()));
+        }
+        (!chosen.is_empty()).then(|| chosen.join("+"))
+    }
+
+    /// The languages installed in a data folder.
+    pub fn installed(dir: &Path) -> Vec<String> {
+        let Ok(entries) = std::fs::read_dir(dir) else {
+            return Vec::new();
+        };
+        entries
+            .filter_map(|e| {
+                let name = e.ok()?.file_name().into_string().ok()?;
+                Some(name.strip_suffix(".traineddata")?.to_string())
+            })
+            .collect()
+    }
+
+    /// The resolution to tell Tesseract, which cannot see the page's size: the
+    /// image's width read as an A4 page's, within reason. A scan sent with no
+    /// resolution is read as 70 dpi, which reads small print badly.
+    pub fn dpi(width: u32) -> u32 {
+        ((f64::from(width) / 8.27).round() as u32).clamp(70, 1200)
+    }
+
+    /// The header of the picture handed over: binary PPM, RGB, 8 bits.
+    pub fn header(width: u32, height: u32) -> String {
+        format!("P6\n{width} {height}\n255\n")
+    }
+
+    /// Tesseract's arguments: the picture from stdin, the text to stdout.
+    pub fn args(data: &Path, languages: &str, dpi: u32) -> Vec<std::ffi::OsString> {
+        let mut out: Vec<std::ffi::OsString> = vec!["stdin".into(), "stdout".into()];
+        out.push("--tessdata-dir".into());
+        out.push(data.as_os_str().to_owned());
+        for arg in ["-l", languages] {
+            out.push(arg.into());
+        }
+        out.push("--dpi".into());
+        out.push(dpi.to_string().into());
+        // Automatic page layout: columns are found and read in order.
+        out.push("--psm".into());
+        out.push("3".into());
+        out
+    }
+
+    /// The page's text from Tesseract's answer: the page break it ends with
+    /// removed.
+    pub fn text(out: &[u8]) -> String {
+        String::from_utf8_lossy(out)
+            .replace('\u{c}', "")
+            .trim()
+            .to_string()
+    }
+
+    /// What the confined helper may reach so that Tesseract can run: the
+    /// program, the system's libraries, the files the loader and the CPU code
+    /// read, and the language data, all read-only. Nothing a document holds
+    /// and nothing that can be written.
+    pub fn rules(setup: &Setup, handled: u64) -> Vec<Rule> {
+        let mut rules = vec![
+            Rule {
+                path: setup.program.clone(),
+                access: READ_FILE | EXECUTE,
+                optional: false,
+            },
+            Rule {
+                path: setup.data.clone(),
+                access: READ_FILE | READ_DIR,
+                optional: false,
+            },
+        ];
+        for dir in SYSTEM_CODE {
+            rules.push(Rule {
+                path: dir.into(),
+                access: READ_FILE | READ_DIR | EXECUTE,
+                optional: true,
+            });
+        }
+        for path in ["/etc/ld.so.cache", "/etc/ld.so.preload", "/proc/cpuinfo"] {
+            rules.push(Rule {
+                path: path.into(),
+                access: READ_FILE,
+                optional: true,
+            });
+        }
+        rules.push(Rule {
+            path: "/sys/devices/system/cpu".into(),
+            access: READ_FILE | READ_DIR,
+            optional: true,
+        });
+        for rule in &mut rules {
+            rule.access &= handled;
+        }
+        rules
+    }
+
+    /// Tesseract as found on this system.
+    #[derive(Debug, Clone, PartialEq, Eq)]
+    pub struct Setup {
+        pub program: PathBuf,
+        pub data: PathBuf,
+        pub languages: String,
+    }
+
+    /// Look for Tesseract and its language data. Run by the helper before it
+    /// confines itself, since afterwards it can see neither.
+    pub fn find(languages_setting: Option<&str>) -> Result<Setup, String> {
+        let program = PathBuf::from(PROGRAM);
+        if !program.is_file() {
+            return Err(super::NO_RECOGNISER.to_string());
+        }
+        let wanted = passed(languages_setting);
+        for dir in DATA_DIRS {
+            let dir = Path::new(dir);
+            if let Some(languages) = choose(&wanted, &installed(dir)) {
+                return Ok(Setup {
+                    program,
+                    data: dir.to_path_buf(),
+                    languages,
+                });
+            }
+        }
+        Err(NO_LANGUAGE_DATA.to_string())
+    }
+
+    pub const NO_LANGUAGE_DATA: &str = "\
+This PDF is a picture of a page rather than a page with text in it. Tesseract \
+is installed but has no language data, so it cannot read it. Installing a \
+language package, such as `tesseract-ocr-eng`, adds one.";
+
+    static READY: OnceLock<Result<Setup, String>> = OnceLock::new();
+    static GRANTED: AtomicBool = AtomicBool::new(false);
+
+    /// Look once, for this helper. Called only for a PDF.
+    pub fn offer() {
+        let setting = std::env::var(LANGUAGES_ENV).ok();
+        let _ = READY.set(find(setting.as_deref()));
+    }
+
+    /// What `offer` found, if it ran.
+    pub fn ready() -> Option<&'static Result<Setup, String>> {
+        READY.get()
+    }
+
+    /// The confinement allowed Tesseract to run.
+    pub fn grant() {
+        GRANTED.store(true, Ordering::SeqCst);
+    }
+
+    pub fn granted() -> bool {
+        GRANTED.load(Ordering::SeqCst)
+    }
+}
+
+/// For the confinement probe in `doc_confinement`: read a picture the way a
+/// page is read, with whichever engine this process may use.
+#[cfg(all(test, target_os = "linux"))]
+pub(crate) fn read_pixels(width: u32, height: u32, rgb: Vec<u8>) -> Result<String, String> {
+    Engine::system()?.read(&Page { width, height, rgb })
+}
+
+/// Read a page with Tesseract, started from inside the helper's confinement.
+#[cfg(target_os = "linux")]
+fn tesseract_read(setup: &tesseract::Setup, page: &Page) -> Result<String, String> {
+    use std::io::{Read, Write};
+    use std::os::unix::process::CommandExt;
+    use std::process::{Command, Stdio};
+    let mut command = Command::new(&setup.program);
+    command
+        .args(tesseract::args(
+            &setup.data,
+            &setup.languages,
+            tesseract::dpi(page.width),
+        ))
+        // None of the helper's environment; an AppImage's library path
+        // would load its libraries into the system's program.
+        .env_clear()
+        .env("LC_ALL", "C")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    // SAFETY: between fork and exec, one system call and no allocation. If
+    // the helper is killed for taking too long, Tesseract goes with it.
+    unsafe {
+        command.pre_exec(|| {
+            if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL as libc::c_ulong) != 0 {
+                return Err(std::io::Error::last_os_error());
+            }
+            Ok(())
+        });
+    }
+    let mut child = command
+        .spawn()
+        .map_err(|e| format!("Tesseract could not be started ({e})"))?;
+    let (Some(mut stdin), Some(stdout), Some(stderr)) =
+        (child.stdin.take(), child.stdout.take(), child.stderr.take())
+    else {
+        let _ = child.kill();
+        let _ = child.wait();
+        return Err("Tesseract could not be started".to_string());
+    };
+    let header = tesseract::header(page.width, page.height);
+    let (out, errors) = std::thread::scope(|scope| {
+        scope.spawn(move || {
+            // The pixels are written as they are, not copied: a page can be
+            // over a hundred megabytes.
+            let _ = stdin
+                .write_all(header.as_bytes())
+                .and_then(|()| stdin.write_all(&page.rgb));
+        });
+        let errors = scope.spawn(move || {
+            let mut e = Vec::new();
+            let _ = stderr.take(16 * 1024).read_to_end(&mut e);
+            e
+        });
+        let mut out = Vec::new();
+        let _ = stdout.take(tesseract::MAX_PAGE_TEXT).read_to_end(&mut out);
+        (out, errors.join().unwrap_or_default())
+    });
+    let status = child
+        .wait()
+        .map_err(|e| format!("Tesseract did not finish ({e})"))?;
+    if !status.success() {
+        let why = String::from_utf8_lossy(&errors);
+        let why: String = why
+            .lines()
+            .map(str::trim)
+            .rfind(|l| !l.is_empty())
+            .unwrap_or("no reason given")
+            .chars()
+            .take(200)
+            .collect();
+        return Err(format!("Tesseract could not read the page ({why})"));
+    }
+    Ok(tesseract::text(&out))
+}
 
 /// Read a page with Apple's Vision framework.
 ///
@@ -1326,6 +1748,7 @@ pub fn read_named_pages(bytes: &[u8], wanted: &[u32]) -> Result<PageOutcomes, St
     // Inherited resources, normalised before anything looks for images.
     inherit_resources(&mut doc);
     let engine = Engine::system()?;
+    let started = std::time::Instant::now();
     let mut outcomes = Vec::new();
     for (number, id) in doc.get_pages() {
         if !wanted.contains(&number) {
@@ -1337,7 +1760,10 @@ pub fn read_named_pages(bytes: &[u8], wanted: &[u32]) -> Result<PageOutcomes, St
         if outcomes.len() >= MAX_OCR_PAGES {
             break;
         }
-        outcomes.push((number, read_one(&doc, &engine, id)));
+        outcomes.push((
+            number,
+            in_time(started.elapsed(), || read_one(&doc, &engine, id)),
+        ));
     }
     Ok(outcomes)
 }
@@ -1382,8 +1808,12 @@ pub fn scanned_pdf_text(bytes: &[u8]) -> Result<String, String> {
     // which described `render_pages` and not the line above it. An external
     // review found it after that release shipped. `read_one` returns a value
     // for every outcome so that the shape cannot come back.
+    let started = std::time::Instant::now();
     for (number, id) in pages.into_iter().take(MAX_OCR_PAGES) {
-        outcomes.push((number, read_one(&doc, &engine, id)));
+        outcomes.push((
+            number,
+            in_time(started.elapsed(), || read_one(&doc, &engine, id)),
+        ));
     }
 
     if !outcomes.iter().any(|(_, r)| r.is_ok()) {
@@ -2544,5 +2974,146 @@ mod tests {
             NO_RECOGNISER.contains("ocrmypdf"),
             "the message no longer names a way out"
         );
+        assert!(NO_RECOGNISER.contains("Tesseract"));
+        assert!(tesseract::NO_LANGUAGE_DATA.contains("tesseract-ocr-eng"));
+    }
+
+    #[test]
+    fn pages_past_the_time_budget_are_accounted_for_not_read() {
+        use std::time::Duration;
+        assert_eq!(
+            in_time(Duration::from_secs(5), || Ok("tekst".into())),
+            Ok("tekst".into())
+        );
+        let late = in_time(OCR_TIME_BUDGET + Duration::from_secs(1), || {
+            panic!("a page past the budget was read")
+        });
+        assert!(late.unwrap_err().contains("no time left"));
+        // Well short of the point where the parent kills the helper.
+        assert!(OCR_TIME_BUDGET + Duration::from_secs(30) <= crate::doc_sandbox::PDF_TIME_LIMIT);
+    }
+
+    #[test]
+    fn tesseract_reads_the_languages_the_locale_names_and_english() {
+        use tesseract::{choose, wanted};
+        assert_eq!(wanted(["da_DK.UTF-8"]), vec!["dan", "eng"]);
+        assert_eq!(
+            wanted(["de:en_GB", "fr_FR.UTF-8"]),
+            vec!["deu", "fra", "eng"]
+        );
+        assert_eq!(wanted(["C.UTF-8", "POSIX"]), vec!["eng"]);
+        // Nothing but the table's names comes out of a hostile setting.
+        assert_eq!(wanted(["x+osd;rm", "../../etc"]), vec!["eng"]);
+        assert_eq!(tesseract::passed(Some("dan+eng")), vec!["dan", "eng"]);
+        assert_eq!(
+            tesseract::passed(Some("dan+../x+osd+eng+dan")),
+            vec!["dan", "eng"]
+        );
+        assert_eq!(tesseract::passed(None), vec!["eng"]);
+        let installed: Vec<String> = ["eng", "dan", "osd", "deu"].map(String::from).to_vec();
+        assert_eq!(
+            choose(&["dan", "eng"], &installed).as_deref(),
+            Some("dan+eng")
+        );
+        assert_eq!(choose(&["fin", "eng"], &installed).as_deref(), Some("eng"));
+        assert_eq!(
+            choose(&["swe", "eng"], &["osd".into(), "deu".into()]).as_deref(),
+            Some("deu")
+        );
+        assert_eq!(choose(&["eng"], &["osd".into()]), None);
+        assert_eq!(choose(&["eng"], &[]), None);
+        assert_eq!(
+            choose(
+                &["dan", "deu", "fra", "eng"],
+                &["dan", "deu", "fra", "eng"].map(String::from)
+            ),
+            Some("dan+deu+fra".to_string())
+        );
+    }
+
+    #[test]
+    fn tesseract_is_handed_the_pixels_and_told_their_resolution() {
+        use tesseract::{args, dpi, header, text};
+        assert_eq!(header(2480, 3508), "P6\n2480 3508\n255\n");
+        // An A4 page scanned at 300 dpi is 2480 pixels wide.
+        assert_eq!(dpi(2480), 300);
+        assert_eq!(dpi(100), 70);
+        assert_eq!(dpi(100_000), 1200);
+        let a: Vec<String> = args(std::path::Path::new("/usr/share/tessdata"), "dan+eng", 300)
+            .into_iter()
+            .map(|a| a.into_string().unwrap())
+            .collect();
+        assert_eq!(
+            a,
+            [
+                "stdin",
+                "stdout",
+                "--tessdata-dir",
+                "/usr/share/tessdata",
+                "-l",
+                "dan+eng",
+                "--dpi",
+                "300",
+                "--psm",
+                "3"
+            ]
+        );
+        assert_eq!(text(b"Faktura 12.450 kr\n\n\x0c"), "Faktura 12.450 kr");
+    }
+
+    #[test]
+    fn tesseract_may_read_and_run_only_itself_its_data_and_the_libraries() {
+        use crate::engine_landlock::{EXECUTE, READ_DIR, READ_FILE, WRITE_FILE};
+        let setup = tesseract::Setup {
+            program: "/usr/bin/tesseract".into(),
+            data: "/usr/share/tessdata".into(),
+            languages: "eng".into(),
+        };
+        let all = crate::doc_confinement::linux_policy::ruleset(6).handled_access_fs;
+        let rules = tesseract::rules(&setup, all);
+        for rule in &rules {
+            assert_eq!(rule.access & WRITE_FILE, 0, "{rule:?}");
+            assert_eq!(
+                rule.access & !(READ_FILE | READ_DIR | EXECUTE),
+                0,
+                "{rule:?}"
+            );
+            let p = rule.path.to_str().unwrap();
+            assert!(
+                [
+                    "/usr/bin/tesseract",
+                    "/usr/share/tessdata",
+                    "/usr/lib",
+                    "/lib",
+                    "/usr/libexec",
+                    "/etc/ld.so",
+                    "/proc/cpuinfo",
+                    "/sys/devices/system/cpu"
+                ]
+                .iter()
+                .any(|allowed| p.starts_with(allowed)),
+                "{p}"
+            );
+            if rule.access & EXECUTE != 0 {
+                assert!(
+                    p == "/usr/bin/tesseract" || crate::engine_landlock::SYSTEM_CODE.contains(&p),
+                    "{p} may be run"
+                );
+            }
+        }
+        assert!(rules
+            .iter()
+            .any(|r| r.path.to_str() == Some("/usr/bin/tesseract")
+                && r.access == READ_FILE | EXECUTE
+                && !r.optional));
+        // Never anything under home, /tmp or /etc beyond the loader's cache.
+        assert!(!rules
+            .iter()
+            .any(|r| r.path.starts_with("/home") || r.path.starts_with("/tmp")));
+        // A right the kernel does not handle is not granted.
+        let v1 = crate::doc_confinement::linux_policy::ruleset(1).handled_access_fs;
+        assert!(tesseract::rules(&setup, v1)
+            .iter()
+            .all(|r| r.access & !v1 == 0));
     }
 }

@@ -1,6 +1,6 @@
 # Privacy policy
 
-Last updated: 2026-12-07 · Applies to: Sovatela v1.10.9 · Sovatela for iPhone and iPad 1.1.0
+Last updated: 2026-12-23 · Applies to: Sovatela v1.10.9 · Sovatela for iPhone and iPad 1.1.0
 
 > **How this was written, since you are entitled to know.** By the publisher,
 > not by a lawyer. It is written to be accurate about what the software does,
@@ -46,6 +46,12 @@ a picture it made; and your cloud service, when you agree to download a file
 of yours from it. *This paragraph is corrected:* it said "two places", which
 left those out (independent review of 1.10.4).
 
+**From the release after 1.10.9**, on a computer you can choose a chat model
+that runs on the computer itself. Your messages then go to it instead of to
+Scaleway, and a picture is read there or not sent at all. With *Read pictures
+on this computer* on, pictures in a chat with GLM are read there too, so only
+text about them goes to Scaleway. § 4 says what still leaves the computer.
+
 ## 3. What the application stores, and where
 
 All on your device, in your operating system's application-data folder or a
@@ -60,6 +66,15 @@ terms:
 | Preferences and provider configuration | `settings.json` | Delete the folder |
 | Local usage and cost estimates | `usage.json` | Settings → Usage & cost → reset |
 | API keys | Your OS credential store (`com.anaubi.sovatela`) | Settings → Scaleway API key → Remove key from this app |
+| The engine and models for *A model Sovatela runs* (from the release after 1.10.9) | `engine/` and `models/` in this app's data folder, or a folder you choose for models | Settings → Chat model → *Delete this model*; or delete the folders |
+
+The engine keeps a log of its own start-up in `engine/scratch`, without your
+messages. What a model on the computer reads in a picture is kept in memory
+while the app runs, so a chat is not read again on every turn, and is never
+written to disk. Searching your workspace builds no index of its own: on a Mac
+it uses Spotlight's, which macOS keeps whether or not Sovatela is installed,
+and from the release after 1.10.9 Windows Search's on Windows, and Baloo's or
+Tracker's on Linux where one is installed.
 
 Recording of conversations can be switched off entirely, in which case **no
 conversation text, attachment or generated image is written to disk**. Other
@@ -73,12 +88,18 @@ Full instructions: [Uninstall and data deletion](UNINSTALL.md).
 ## 4. What is sent, and to whom
 
 The application transmits data using your own credentials, to the providers you
-configured. Six destinations are not providers, and are listed here rather
+configured. Seven destinations are not providers, and are listed here rather
 than left to be discovered:
 
 - `sovatela.eu`, when you press *Check for updates* (or at launch, if you
   switch that on);
 - `raw.githubusercontent.com`, when you press *Check for updated prices*;
+- `github.com` and `huggingface.co`, with the download hosts they send you
+  on to, when you press *Download* under Settings → Chat model (from the
+  release after 1.10.9, on Macs with Apple silicon and on Linux). They receive the request
+  for the engine or a model file, and nothing from your conversations; each
+  file is checked against a checksum built into the app before it is kept.
+  Both are US-based, so this request leaves Europe;
 - while web search is on, whichever public page the model decides to read;
 - after an image is generated, the delivery address your image provider
   returns for it, which need not be the address you configured; it receives
@@ -96,7 +117,9 @@ than left to be discovered:
   what the artifact holds, which can include text from your conversation.
   Run artifacts only from chats you trust. On macOS, from 1.10.7, the app
   refuses every network address an artifact names, connections of this kind
-  included.
+  included. From the release after 1.10.9 it does so on Windows and Linux as
+  well, and checks when it starts that it does; until that has been confirmed
+  on installed builds, this entry stays.
 
 *This list is corrected:* it named three and missed the image delivery
 address and the cloud service (independent review of 1.10.4), and then
@@ -109,7 +132,8 @@ does: your IP address and the time. Where this page says a request sends
 | Provider | Receives | When |
 | --- | --- | --- |
 | Scaleway (France) | Your Scaleway key, and nothing else — `GET /models`, asking whether the key still works | **Automatically, when the app starts**, and again when the chat view opens anew (after you leave Settings, for example). This is the connection dot in the corner |
-| Scaleway (France) | Your messages, attached file text, images, and system context | Every message |
+| Scaleway (France) | Your messages, attached file text, images, and system context | Every message, unless chat is set to a model on your own computer. With *Read pictures on this computer* on, a picture is replaced by what a model on your computer read in it, and the picture itself is not sent |
+| A chat model on your own computer: the one Sovatela runs, or an engine you run (desktop only, from the release after 1.10.9, if you choose it under Settings → Chat model) | Your messages, attached file text, system context, and pictures if the model reads them; the engine's key, if it has one | Every message, and the connection check for an engine you run. It stays on the computer (127.0.0.1), and while it is chosen nothing about chat goes to Scaleway |
 | Scaleway's account API (`api.scaleway.com`, France) | The key you pasted and the Access Key ID you typed; what to make (an application, a policy for the AI models only, a key); the deletion of the pasted key | Only when you press *Make a models-only key* in Settings, and only after you confirm each change in a dialog. The pasted key is used for this alone and is never stored |
 | IONOS's account and token APIs (`api.ionos.com`, Germany) | The IONOS token you pasted (on iPhone and iPad, the one you saved); what to make (a group allowed only to use the AI Model Hub, a user with the email address you typed and a random password, a token for that user); the deletion of the old token | Only when you press *Make a pictures-only token* in Settings, and only after you confirm each change in a dialog. The pasted token is used for this alone and is never stored; the password is used once, to get the new token, and is not kept |
 | Your search provider (Linkup / Qwant Staan / your SearXNG) | Search queries the model generates | Only when web search is on |
@@ -130,6 +154,53 @@ downloads `uv` from GitHub and the LiteLLM proxy from PyPI (the Python Package
 Index), both US-based, and each checked against a checksum shipped inside the
 app. Nothing from your conversations is sent. It happens only when you press
 the setup button and confirm.
+
+**Chat on your own computer** (from the release after 1.10.9). Under
+*Settings → Chat model* you can send chat to a model on the computer instead
+of to Scaleway: one that Sovatela downloads and runs itself (Macs with Apple
+silicon), or an engine you run, such as llama.cpp, LM Studio, Jan or Ollama.
+Everything that reads the conversation goes there: the reply, each tool step,
+the summary of a long chat, the shortened search query and suggested
+memories. The app refuses an address that is not on the computer, and sends
+the key only to the address it was saved for. A picture goes to the model only
+if the model reads pictures; otherwise it is read on the computer (below) or
+the message is not sent, and it is never sent to Scaleway instead. *Find an
+engine on this computer* asks four fixed addresses on the computer itself and
+nothing else. What still leaves the computer: search queries and the pages the
+model reads while web search is on, image prompts to your image provider, and
+the other destinations in this section.
+
+**The model Sovatela runs** is other people's software, llama.cpp's engine and
+a model file published by Mistral, Qwen or Unsloth, which Sovatela downloads,
+checks and starts in a sandbox that allows no outgoing connections (macOS's
+own; on Linux, from the release after 1.10.9, Landlock and a system-call
+filter), so the engine cannot reach the internet or read your files. That is
+tested in the app's own test suite, on Linux not yet on a Linux computer, and
+has not been independently reviewed;
+[Security](../SECURITY.md) describes the sandbox. **An engine you run
+yourself** is outside Sovatela: what it or its model logs, keeps or sends is
+governed by their own terms, and Sovatela neither controls nor observes it.
+
+**Reading pictures on this computer** (off by default; from the release after
+1.10.9). With it on, a picture in a chat with GLM, or with an engine of yours
+that does not read pictures, is read by a picture model Sovatela runs, in the
+same sandbox, and the chat model gets what it read as text; the picture itself
+is not sent. With it off, a picture in a chat with GLM goes to Mistral's vision
+model on Scaleway, as the table says.
+
+**Searching your workspace** (from the release after 1.10.9) sends nothing
+anywhere by itself. The app asks the system's own index, which answers from
+the computer (Spotlight on a Mac; from the release after 1.10.9, Windows
+Search on Windows, and Baloo or Tracker on Linux where one is installed), and
+also looks through the files itself, because that index can be missing or
+behind; where there is no index, it only looks through the files itself. The passages it finds go to your chat
+model as part of the conversation, as a file the model reads does, and web
+access closes for the rest of that reply.
+
+**Asking before the web** (off by default; from the release after 1.10.9).
+With *Ask me before each search and page read* on, each search, with who
+receives it, and each page address is shown in a dialog first, and nothing is
+sent until you agree.
 
 Each provider processes that data under **its own terms and privacy policy**,
 which you accept when you create an account with them. Links to each provider's
@@ -168,8 +239,8 @@ GitHub's *Watch → Releases only*, which GitHub holds and the publisher never
 sees. Neither involves telling anyone here who you are, and the application
 itself does not fetch the feed; your reader does.
 
-Everything else waits for you. The version and price files are reached by a
-button you press, the pages and the image delivery address by something you
+Everything else waits for you. The version and price files, and the engine
+and model downloads, are reached by a button you press, the pages and the image delivery address by something you
 asked for (a search, an image), and your cloud service only when you agree to
 a download, with the one exception described just above and repeated here — because a summary that quietly drops it is how a policy comes to
 contradict itself: *Check for a new version when Sovatela starts* is off by
@@ -225,6 +296,9 @@ Settings first if that matters to you (and revoke them with the provider).
 - Documents and scanned pages are read on the device (scanned pages by the
   device's own text recognition); only their text is sent, as part of your
   message.
+- Chat with a model on the device itself, reading pictures on it, workspace
+  search and asking before the web are desktop features; the iPhone and iPad
+  app has none of them.
 
 **Apple.** Apple delivers the app and handles your Apple Account under its own
 terms; the publisher sees none of that, only aggregate counts in App Store

@@ -1,0 +1,16 @@
+{
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "Sovatela — GLM-5.3",
+        "width": 900,
+        "height": 720,
+        "minWidth": 560,
+        "minHeight": 480,
+        "dragDropEnabled": false,
+        "create": false
+      }
+    ]
+  }
+}

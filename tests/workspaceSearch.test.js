@@ -31,9 +31,24 @@ describe("Settings → Workspace folder", () => {
     const hint = await screen.findByTestId("workspace-search-hint");
     expect(hint.textContent).toMatch(/search the text of every file/);
     expect(hint.textContent).toMatch(/PDFs and Office documents/);
-    expect(hint.textContent).toMatch(/Spotlight/);
-    expect(hint.textContent).toMatch(/Sovatela keeps no index of its own/);
+    // jsdom's user agent names no Mac or Windows: the Linux text.
+    expect(hint.textContent).toMatch(/system's own\s+index \(Baloo or Tracker, if one is installed\)/);
+    expect(hint.textContent).toMatch(/Sovatela keeps no index\s+of its own/);
     expect(hint.textContent).toMatch(/stays on this computer/);
     expect(hint.textContent).toMatch(/can't use the web\s+for the rest of that reply/);
+  });
+
+  it.each([
+    ["Mozilla/5.0 (Macintosh)", "Spotlight"],
+    ["Mozilla/5.0 (Windows NT 10.0)", "Windows Search"],
+  ])("names the index this system has (%s)", async (agent, index) => {
+    const ua = vi.spyOn(navigator, "userAgent", "get").mockReturnValue(agent);
+    try {
+      render(KeyPage, { props: { mode: "settings" } });
+      const hint = await screen.findByTestId("workspace-search-hint");
+      expect(hint.textContent).toMatch(new RegExp(`system's own\\s+index \\(${index}\\)`));
+    } finally {
+      ua.mockRestore();
+    }
   });
 });

@@ -67,8 +67,10 @@
 //! initialization before main and the permitted services are outside that
 //! installation boundary. On Windows, with the default `windows-confinement`
 //! feature, the parent starts the helper inside an AppContainer instead (see
-//! `doc_confinement_windows`). Linux retains the process and resource limits
-//! only, with no privilege boundary.
+//! `doc_confinement_windows`). On Linux, `doc_confinement` installs Landlock
+//! and a system-call filter before reading stdin: no file can be opened, no
+//! socket created, and a kernel without Landlock gets a refusal rather than
+//! an unconfined reading.
 
 use std::alloc::{GlobalAlloc, Layout, System};
 use std::io::{Read, Write};
@@ -385,7 +387,13 @@ pub fn run_helper_if_requested() -> bool {
         Kind::Pdf => HELPER_MEMORY_CAP_PDF,
         _ => HELPER_MEMORY_CAP,
     });
-    #[cfg(target_os = "macos")]
+    // Tesseract is looked for before the helper confines itself, since after
+    // it can see nothing; only a PDF can need it.
+    #[cfg(target_os = "linux")]
+    if kind == Kind::Pdf {
+        crate::ocr::tesseract::offer();
+    }
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     let confinement = match crate::doc_confinement::enter() {
         Ok(active) => active,
         Err(error) => {
@@ -401,7 +409,7 @@ pub fn run_helper_if_requested() -> bool {
         .take(input_limit as u64 + 1)
         .read_to_end(&mut input);
     if read.is_err() || input.len() > input_limit {
-        #[cfg(target_os = "macos")]
+        #[cfg(any(target_os = "macos", target_os = "linux"))]
         drop(confinement);
         helper_refusal("this document could not be read within the upload limit.");
     }
@@ -446,7 +454,7 @@ pub fn run_helper_if_requested() -> bool {
     let _ = out.flush();
     // process::exit does not run destructors. Direct CLI/QA invocations own
     // their scratch here; app invocations have a separate parent-side owner.
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     drop(confinement);
     std::process::exit(code);
 }
@@ -792,6 +800,8 @@ fn run(kind: Kind, bytes: &[u8], time_limit: Duration) -> Outcome {
     };
     #[cfg(target_os = "macos")]
     scratch.configure(&mut cmd);
+    #[cfg(target_os = "linux")]
+    crate::doc_confinement::configure(&mut cmd);
 
     // Windows confines from the parent rather than the child: an AppContainer
     // is a property of the token a process is created with, so there is no

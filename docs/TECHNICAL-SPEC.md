@@ -154,8 +154,16 @@ last does not hold:** a `<link rel="preconnect">` makes WebKit look up and
 connect to a host the artifact names, which the CSP does not cover (found by
 the 1.10.6 review; see SECURITY.md, Generated code). From 1.10.7 a content
 rule list on the macOS window refuses every network address, preconnects
-included (`src-tauri/src/artifact_net.rs`); Windows and Linux have only the
-bypassable hint stripping. The
+included (`src-tauri/src/artifact_net.rs`). From the release after 1.10.9
+Linux gets the same list through WebKitGTK's content filters, and Windows
+starts WebView2 with every connection sent to an unresolvable proxy and
+every name lookup but `*.localhost` refused (`windows_args`, applied by
+building the main window in `setup`; `tauri.windows.conf.json` marks the
+configured one `create: false`). Each platform then proves the block at
+start: a listener on a random loopback port, a preconnect, prefetch and
+dns-prefetch to it from the window, and artifacts stay off if anything
+arrives. Neither new block has been checked on an installed build; until
+then only the bypassable hint stripping is relied on there. The
 reasoning and the bypasses tested are recorded in an internal design note
 (`CSP-EXPERIMENT-2026-07.md`), available on request.
 
@@ -237,7 +245,12 @@ it cannot reach the network or the user's files outside a per-extraction
 scratch directory, and a document is refused, never read unconfined, if the
 sandbox cannot be entered. Both sandboxes leave the child some system
 services, and neither isolates one document from the next; `SECURITY.md`
-states the limits. Linux has resource limits only.
+states the limits. Linux has resource limits only up to 1.10.9; from the
+release after it the child confines itself with Landlock (every filesystem
+right refused, TCP where the kernel can) and a seccomp filter refusing
+`socket` and `io_uring_setup`, after closing inherited descriptors and setting
+`no_new_privs` (`src-tauri/src/doc_confinement.rs`), and refuses the document
+on a kernel without Landlock. Not yet compiled or run on Linux.
 
 Custom document templates go through the same helper from 1.10.1: it vets a
 template and trial-builds a document from it when one is chosen, and builds
@@ -337,7 +350,12 @@ need compositing: it is one image on an otherwise empty page. The cost is that
 CCITT fax and JBIG2 compression are not read; each is refused by name.
 
 The recogniser is the system's or there is none: Vision on macOS,
-`Windows.Media.Ocr` on Windows, and on Linux a refusal naming the reason.
+`Windows.Media.Ocr` on Windows, and on Linux, from the release after 1.10.9,
+the system's own Tesseract (`/usr/bin/tesseract`) where it is installed —
+started from inside the document helper's Landlock confinement, which for a
+PDF also allows it to be read and run (`ocr::tesseract`, SECURITY.md) — and
+otherwise a refusal naming the reason and how to install it. Reading pages
+stops after 80 seconds, well inside the helper's 120-second limit.
 Bundling models as a floor was implemented and then removed before 1.8.4 — the
 only licence statement for them covers artifacts with different hashes from the
 ones that worked, so the chain for the shipped bytes could not be established,
@@ -531,7 +549,11 @@ this computer, and the interface says what still leaves it (search, page reads).
 The tests are `chat_on_this_computer_*` in `src-tauri/src/lib.rs`.
 
 The third choice, `chat_provider = "builtin"`, is the engine Sovatela runs
-itself (`src-tauri/src/local_engine.rs`, Macs with Apple silicon). It has no
+itself (`src-tauri/src/local_engine.rs`; Macs with Apple silicon, and from
+the release after 1.10.9 x86-64 Linux whose Landlock is version 4 or later,
+i.e. kernel 6.7+, confined by `src-tauri/src/engine_landlock.rs`: a Landlock
+ruleset and a seccomp filter built in the parent and applied in `pre_exec`;
+not yet run on Linux). It has no
 fixed address: `builtin_route` starts the engine on a free loopback port with
 a fresh key and returns a `ChatRoute` for it, so everything above applies to it
 unchanged. The catalogue (`CATALOG`, `ENGINE`) pins each download's address,

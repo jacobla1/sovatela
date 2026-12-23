@@ -15,10 +15,13 @@ describe("the model's name", () => {
     expect(MODEL_NAME).toBe(`GLM-${id}`);
   });
 
-  it("is in the window title, in both places that set it", () => {
+  it("is in the window title, in all three places that set it", () => {
     expect(read("index.html")).toContain(`<title>Sovatela — ${MODEL_NAME}</title>`);
     const conf = JSON.parse(read("src-tauri", "tauri.conf.json"));
     expect(conf.app.windows[0].title).toBe(`Sovatela — ${MODEL_NAME}`);
+    // Windows makes the window itself (artifact_net.rs), from this copy.
+    const windows = JSON.parse(read("src-tauri", "tauri.windows.conf.json"));
+    expect(windows.app.windows[0].title).toBe(`Sovatela — ${MODEL_NAME}`);
   });
 
   it("is never written out by hand in the interface", () => {
