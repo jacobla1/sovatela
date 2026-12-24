@@ -30,6 +30,7 @@ pub mod pricing;
 pub mod sync;
 pub mod update;
 pub mod usage;
+pub mod working_notes;
 pub mod workspace;
 pub mod workspace_search;
 
@@ -62,6 +63,39 @@ impl Cancellations {
     fn remove(&self, id: &str) {
         self.0.lock().unwrap().remove(id);
     }
+}
+
+/// "Answer now" for in-flight requests (glm::AnswerNow), keyed like the
+/// cancel flags. Get-or-create, for the same reason: a press can land first.
+#[derive(Default)]
+struct AnswerNows(std::sync::Mutex<std::collections::HashMap<String, Arc<glm::AnswerNow>>>);
+
+impl AnswerNows {
+    fn get(&self, id: &str) -> Arc<glm::AnswerNow> {
+        self.0
+            .lock()
+            .unwrap()
+            .entry(id.to_string())
+            .or_default()
+            .clone()
+    }
+}
+
+/// Removes the request's "Answer now" when the request ends.
+struct AnswerNowCleanup<'a>(&'a AnswerNows, Option<String>);
+impl Drop for AnswerNowCleanup<'_> {
+    fn drop(&mut self) {
+        if let Some(id) = self.1.take() {
+            self.0 .0.lock().unwrap().remove(&id);
+        }
+    }
+}
+
+/// The button on the heartbeat while the model thinks: stop the thinking and
+/// have the answer asked for straight away (glm::answer_now_due).
+#[tauri::command]
+fn answer_now(state: tauri::State<'_, AnswerNows>, request_id: String) {
+    state.get(&request_id).press();
 }
 
 /// Artifact documents waiting to be framed, keyed by a content hash.
@@ -244,12 +278,13 @@ impl ChatRoute {
         }
     }
 
-    /// A provider message, reworded when the provider is this computer.
+    /// A provider message, reworded when the provider is this computer, and
+    /// with a refusal's status turned into what to do about it.
     fn name_errors(&self, message: String) -> String {
         if self.local {
             local_chat_message(&message)
         } else {
-            message
+            remote_chat_message(&message)
         }
     }
 }
@@ -663,7 +698,25 @@ fn local_chat_message(message: &str) -> String {
             glm::CONTEXT_LIMIT_MSG
         );
     }
-    // "Scaleway returned 502: …", "Scaleway stopped responding …", "The
+    if let Some((code, said)) = provider_status(message, "Scaleway") {
+        return format!("{} (The engine said {said})", local_status_advice(code));
+    }
+    if message == glm::mid_reply_message(true, true) {
+        return "The model on this computer stopped responding while it was still thinking, \
+                before any of the answer arrived: a large model can be too slow for this \
+                computer. Press Try again, or choose a smaller model in Settings → Chat model. \
+                While it thinks, Answer now under the reply has it answer straight away."
+            .into();
+    }
+    if message.starts_with("Scaleway stopped responding (timed out)") {
+        return "The model on this computer stopped responding (timed out): a large model \
+                can be too slow for this computer. Try again, or choose a smaller model in \
+                Settings → Chat model."
+            .into();
+    }
+    // "Scaleway stopped responding mid-reply …", "The
+    // connection to Scaleway dropped …": the provider is named at the start of
+    // a sentence or inside one.
     // connection to Scaleway dropped …": the provider is named at the start of
     // a sentence or inside one.
     match message.strip_prefix("Scaleway") {
@@ -671,6 +724,97 @@ fn local_chat_message(message: &str) -> String {
         None => message.to_string(),
     }
     .replace("Scaleway", "the model on this computer")
+}
+
+/// A refusal with its status, as `glm::completion_error_message` words it:
+/// "Scaleway returned 429 Too Many Requests: …". Gives the status code and
+/// everything after "returned ", which is what the provider said.
+fn provider_status<'a>(message: &'a str, provider: &str) -> Option<(u16, &'a str)> {
+    let said = message.strip_prefix(provider)?.strip_prefix(" returned ")?;
+    let code = said.get(..3)?.parse().ok()?;
+    Some((code, said))
+}
+
+/// Scaleway's chat refusals, worded as what to do. Until 2026-12 the person
+/// was shown "Scaleway returned 429 Too Many Requests: …" and nothing else,
+/// which left them to find out elsewhere what a 429 is and whether waiting
+/// helps. What Scaleway said is still given, after the advice, for anyone
+/// reporting it.
+fn remote_chat_message(message: &str) -> String {
+    let Some((code, said)) = provider_status(message, "Scaleway") else {
+        return message.to_string();
+    };
+    let advice = match code {
+        402 => {
+            "Scaleway refused because of billing: it stops answering when an account has no \
+             valid payment method or an unpaid balance. Check Billing in Scaleway's console, \
+             then press Try again."
+        }
+        404 => {
+            "Scaleway doesn't offer the model this chat uses, or no longer does: models are \
+             retired or renamed from time to time. Choose another in Settings → Chat model, \
+             then press Try again."
+        }
+        408 | 504 => {
+            "Scaleway took too long to answer and gave up, which happens when it is busy or \
+             the request is long. Press Try again; a shorter question, or a new chat \
+             (＋ New chat), is answered sooner."
+        }
+        413 => {
+            "This message is too large for Scaleway to accept, usually because of a big \
+             attachment or picture. Remove one or shorten the message, then send it again."
+        }
+        429 => {
+            "Scaleway is limiting requests right now: too many in a short time, or your \
+             Organization's quota for this model is used up. Wait a minute, then press Try \
+             again. If it keeps happening, check the quotas in Scaleway's console."
+        }
+        500..=599 => {
+            "Scaleway had a problem on its side, such as an outage or overload: nothing is \
+             wrong with your key or this chat. This is usually brief: wait a minute, then \
+             press Try again. status.scaleway.com shows when Scaleway has an outage."
+        }
+        400..=499 => {
+            "Scaleway couldn't accept this request: something in the conversation doesn't \
+             fit what the model takes, such as a picture, an attachment or an earlier step. \
+             Press Try again; if it fails the same way, start a new chat (＋ New chat), which \
+             leaves the earlier messages behind."
+        }
+        _ => {
+            "Scaleway answered in a way this app doesn't expect, most likely a passing fault \
+             on its side. Press Try again in a moment; if it keeps failing, start a new chat \
+             (＋ New chat)."
+        }
+    };
+    format!("{advice} (Scaleway said {said})")
+}
+
+/// The same for an engine on this computer: llama.cpp answers 503 while it
+/// loads a model, and most other failures are fixed by less to hold or by
+/// starting the engine again.
+fn local_status_advice(code: u16) -> &'static str {
+    match code {
+        503 => {
+            "The engine on this computer is still loading the model, which takes a while the \
+             first time, or is busy with another request. Wait a moment, then press Try again."
+        }
+        404 => {
+            "The engine on this computer doesn't have the model named in Settings → Chat \
+             model: the name there must match the model the engine loaded. Check it, then \
+             press Try again."
+        }
+        400..=499 => {
+            "The engine on this computer couldn't accept this request, usually because the \
+             chat no longer fits in the smaller window a model on this computer has. Start a \
+             new chat (＋ New chat) and ask again; if that fails too, check the model in \
+             Settings → Chat model."
+        }
+        _ => {
+            "The engine on this computer failed on this request, most often because it ran \
+             out of memory. Press Try again; if it fails again, start a new chat (＋ New chat), which gives it less to hold, or \
+             restart the engine (quitting and reopening Sovatela restarts the one it runs)."
+        }
+    }
 }
 
 /// Add an instruction to this one request, in a place `model` accepts.
@@ -743,10 +887,46 @@ fn join_system_messages(messages: &mut Vec<serde_json::Value>) {
     }
 }
 
-/// Scaleway's output ceiling for GLM — it rejects anything larger with
-/// "max_completion_tokens is limited to 16384". Every path that writes a full
-/// answer uses this; the 8k default is only for short internal calls.
-const MAX_OUTPUT_TOKENS: u32 = 16384;
+/// The output limit every model is known to take: Scaleway's ceiling for
+/// GLM-5.2, which it enforced by refusing anything larger with
+/// "max_completion_tokens is limited to 16384".
+const SAFE_OUTPUT_TOKENS: u32 = 16_384;
+
+/// GLM-5.3's, exactly: asked for 32,768, Scaleway answers "max_completion_tokens
+/// is limited to 24576 for glm-5.3" (owner's probe, 2026-12-23). 16k for
+/// GLM-5.2, and the thinking comes out of the same allowance, so this is half
+/// as much again for the answer. A request above whatever Scaleway really allows is
+/// refused with the limit in the message, and is asked again within it
+/// (`stream_completion_max`, `stream_tool_round`).
+const GLM_53_OUTPUT_TOKENS: u32 = 24_576;
+
+/// Ceilings Scaleway has stated in a refusal since the app started, by model,
+/// so that only the first request learns it the hard way.
+static STATED_CEILINGS: std::sync::Mutex<std::collections::BTreeMap<String, u32>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+
+/// The output limit a full answer from `model` asks for. Every path that
+/// writes one uses this; the 8k default is only for short internal calls. A
+/// model on this computer keeps the safe one: its whole window is about that.
+fn full_output(model: &str, local: bool) -> u32 {
+    let wanted = if !local && model == "glm-5.3" {
+        GLM_53_OUTPUT_TOKENS
+    } else {
+        SAFE_OUTPUT_TOKENS
+    };
+    match STATED_CEILINGS.lock().unwrap().get(model) {
+        Some(stated) => wanted.min(*stated),
+        None => wanted,
+    }
+}
+
+fn remember_ceiling(model: &str, ceiling: u32) {
+    eprintln!("[chat] Scaleway allows {model} {ceiling} output tokens; asking within that");
+    STATED_CEILINGS
+        .lock()
+        .unwrap()
+        .insert(model.to_string(), ceiling);
+}
 
 /// Largest single message the composer may send, in characters.
 ///
@@ -1150,12 +1330,13 @@ fn http_client() -> Result<reqwest::Client, String> {
 
 /// Friendly wording for a failure while reading a streamed reply (reqwest's
 /// raw text is the unhelpful "error decoding response body").
-fn stream_read_error(e: reqwest::Error) -> String {
-    if e.is_timeout() {
-        "Scaleway stopped responding mid-reply (timed out). Please try again.".into()
-    } else {
-        format!("The connection to Scaleway dropped mid-reply — please try again. ({e})")
+fn stream_read_error(e: reqwest::Error, before_answer: bool) -> String {
+    // The same words as the plain-chat decoder's (`glm::stream_network_error`),
+    // and for the same reason without reqwest's text, which names the URL.
+    if !e.is_timeout() {
+        eprintln!("network error mid-reply from Scaleway: {e}");
     }
+    glm::mid_reply_message(e.is_timeout(), before_answer).into()
 }
 
 /// Write via a temp file + rename so a crash mid-write can't leave a truncated
@@ -3367,6 +3548,119 @@ fn granted_workspace<R: tauri::Runtime>(
     }
 }
 
+/// What `remove_working_notes` did: the ids now gone, and a sentence for the
+/// user, empty when there is nothing to say.
+#[derive(serde::Serialize, Default)]
+struct NotesRemoved {
+    removed: Vec<String>,
+    said: String,
+}
+
+/// Remove a reply's working notes (working_notes.rs), by the ids of the
+/// records kept when they were written: this takes no location from the
+/// interface. Only notes still exactly as written, in the workspace folder in
+/// use, are removed, after the user confirms them by name in a native dialog;
+/// to the Trash on a Mac. A note already gone counts as removed.
+#[tauri::command]
+async fn remove_working_notes(
+    app: tauri::AppHandle,
+    ids: Vec<String>,
+) -> Result<NotesRemoved, String> {
+    use working_notes::State;
+    let file = working_notes::registry_file(&app)?;
+    let mut notes = working_notes::load(&file);
+    let workspace = granted_workspace(&app, &load_settings(&app)?)
+        .ok()
+        .flatten();
+    let mut out = NotesRemoved::default();
+    let mut ready = Vec::new();
+    let mut kept = Vec::new();
+    for id in ids.iter().take(100) {
+        let Some(note) = notes.get(id) else {
+            continue;
+        };
+        match working_notes::check(note, workspace.as_deref()) {
+            State::Ready(path) => ready.push((id.clone(), note.path.clone(), path)),
+            State::Gone => {
+                notes.remove(id);
+                out.removed.push(id.clone());
+            }
+            State::Changed => kept.push(format!(
+                "Kept {}: it has changed since the assistant wrote it.",
+                note.path
+            )),
+            State::Elsewhere => kept.push(format!(
+                "Kept {}: it is in a workspace folder Sovatela no longer uses.",
+                note.path
+            )),
+        }
+    }
+    let mut said = Vec::new();
+    if !ready.is_empty() {
+        let names: Vec<String> = ready
+            .iter()
+            .map(|(_, rel, _)| format!("• {}", dialog_safe(rel, 200)))
+            .collect();
+        let (how, button) = if working_notes::TO_TRASH {
+            ("They go to the Trash.", "Move to Trash")
+        } else {
+            ("They are deleted, which cannot be undone.", "Delete")
+        };
+        let message = format!(
+            "The assistant wrote these working notes in your workspace folder to help \
+             with its answer:\n\n{}\n\n{how}",
+            names.join("\n")
+        );
+        let ask = app.clone();
+        let approved = tauri::async_runtime::spawn_blocking(move || {
+            use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+            ask.dialog()
+                .message(message)
+                .title("Remove working notes?")
+                .kind(MessageDialogKind::Warning)
+                .buttons(MessageDialogButtons::OkCancelCustom(
+                    button.into(),
+                    "Cancel".into(),
+                ))
+                .blocking_show()
+        })
+        .await
+        .unwrap_or(false);
+        if approved {
+            let mut done = 0;
+            for (id, rel, path) in ready {
+                match working_notes::remove(&path) {
+                    Ok(()) => {
+                        notes.remove(&id);
+                        out.removed.push(id);
+                        done += 1;
+                    }
+                    Err(e) => said.push(format!("Could not remove {rel}: {e}")),
+                }
+            }
+            if done > 0 {
+                let what = if done == 1 {
+                    "1 working note".to_string()
+                } else {
+                    format!("{done} working notes")
+                };
+                said.insert(
+                    0,
+                    if working_notes::TO_TRASH {
+                        format!("Moved {what} to the Trash.")
+                    } else {
+                        format!("Deleted {what}.")
+                    },
+                );
+            }
+        }
+    }
+    said.extend(kept);
+    working_notes::save(&file, &notes)?;
+    out.said = said.join(" ");
+    Ok(out)
+}
+
 /// Why the saved workspace folder is not used, for Settings to show; empty
 /// when it is used or there is none.
 #[tauri::command]
@@ -4952,6 +5246,107 @@ remove the attached image.";
 /// dropped reference still costs the user an image.
 #[tauri::command]
 async fn generate_image(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Cancellations>,
+    prompt: String,
+    references: Option<Vec<String>>,
+    request_id: Option<String>,
+) -> Result<GeneratedImage, String> {
+    let provider = load_settings(&app)
+        .map(|s| resolve_image_provider(&s).to_string())
+        .unwrap_or_default();
+    make_image(app, state, prompt, references, request_id)
+        .await
+        .map_err(|e| explain_picture_error(&e, &provider))
+}
+
+/// What a failed picture is told: the provider's refusal or the network's
+/// failure as what to do next. Until 2026-12 it was "Regolo returned 429 Too
+/// Many Requests: …", or reqwest's own text with the provider's URL in it.
+/// What the provider said is kept after the advice. Anything else, the app's
+/// own messages included, already says what to do and passes through.
+fn explain_picture_error(message: &str, provider: &str) -> String {
+    let (name, said_as) = match provider {
+        "custom" => ("the image endpoint", "Image endpoint"),
+        "ovh" => ("OVHcloud", "OVHcloud"),
+        "ionos" => ("IONOS", "IONOS"),
+        "regolo" => ("Regolo", "Regolo"),
+        _ => ("Black Forest Labs", "Black Forest Labs"),
+    };
+    let lead = upper_first(name);
+    let status = provider_status(message, said_as).or_else(|| provider_status(message, "poll"));
+    if let Some((code, said)) = status {
+        let advice = match code {
+            401 | 403 => format!(
+                "{lead} refused the key: it may be mistyped, revoked or expired. Check it in \
+                 Settings → Image generation: paste it again, or make a new one."
+            ),
+            402 => format!(
+                "{lead} refused because of billing: the account has run out of credit or has \
+                 no valid payment method. Check that account, then press Try again."
+            ),
+            404 => format!(
+                "{lead} doesn't offer the picture model chosen in Settings → Image \
+                 generation, or no longer does: models are retired or renamed. Choose another \
+                 there."
+            ),
+            408 | 504 => {
+                format!("{lead} took too long to make the picture, which happens when it is busy. Press Try again in a minute.")
+            }
+            413 => format!(
+                "The request is too large for {name}, usually because of large reference \
+                 pictures. Use fewer or smaller ones, or a shorter prompt."
+            ),
+            429 => format!(
+                "{lead} is limiting requests right now: too many in a short time for that account. Wait a minute, then press Try again."
+            ),
+            500..=599 => format!(
+                "{lead} had a problem on its side, such as an outage or overload: nothing is \
+                 wrong with your key or prompt. Wait a minute and press Try again, or choose \
+                 another picture provider in Settings → Image generation."
+            ),
+            400..=499 => format!(
+                "{lead} couldn't accept this prompt, most often because its content filter \
+                 refused it. Reword it and send it again."
+            ),
+            _ => format!(
+                "{lead} answered in a way this app doesn't expect, most likely a passing \
+                 fault on its side. Press Try again; if it keeps failing, choose another picture provider in Settings → Image \
+                 generation."
+            ),
+        };
+        return format!("{advice} ({lead} said {said})");
+    }
+    // reqwest's own words, which name the URL rather than the problem.
+    let lower = message.to_lowercase();
+    if lower.contains("timed out") && !lower.contains("this computer") {
+        return format!("{lead} took too long to answer, which usually means it is busy. Press Try again in a minute.");
+    }
+    if lower.contains("error sending request") {
+        eprintln!("picture request failed: {message}");
+        return format!(
+            "Could not reach {name}: the request didn't leave this computer, which usually means no internet connection, or that the service is down. Check your connection, then press Try again."
+        );
+    }
+    if lower.contains("error decoding response body") || lower.contains("connection closed") {
+        eprintln!("picture reply failed: {message}");
+        return format!(
+            "The connection to {name} dropped while the picture was coming, usually because the network changed or the computer slept. Press Try again."
+        );
+    }
+    message.to_string()
+}
+
+/// "the image endpoint" at the start of a sentence.
+fn upper_first(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(c) => c.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+async fn make_image(
     app: tauri::AppHandle,
     state: tauri::State<'_, Cancellations>,
     prompt: String,
@@ -8119,6 +8514,7 @@ async fn execute_tool<R: tauri::Runtime>(
             };
             let path = args["path"].as_str().unwrap_or("").trim().to_string();
             let content = args["content"].as_str().unwrap_or("");
+            let working_note = args["working_note"].as_bool().unwrap_or(false);
             if path.is_empty() {
                 return "No file path given.".to_string();
             }
@@ -8176,7 +8572,7 @@ async fn execute_tool<R: tauri::Runtime>(
                 .map(|(_, doc, _)| doc.len())
                 .unwrap_or(content.len());
             let preview = write_preview(content, built.is_some());
-            let approved = confirm_write(ctx.app, &path, verb, bytes, &preview);
+            let approved = confirm_write(ctx.app, &path, verb, bytes, &preview, working_note);
             if !approved {
                 let _ = on_event.send(StreamEvent::Status(format!("✋ Write declined: {path}")));
                 return format!(
@@ -8184,7 +8580,11 @@ async fn execute_tool<R: tauri::Runtime>(
                      continue without saving, or ask them what they'd prefer."
                 );
             }
-            let _ = on_event.send(StreamEvent::Status(format!("💾 Writing {path}…")));
+            let _ = on_event.send(StreamEvent::Status(if working_note {
+                format!("📝 Writing a working note, {path}…")
+            } else {
+                format!("💾 Writing {path}…")
+            }));
             // Said to the user directly, not only handed to the model as
             // "Tell the user: …". Whether they learned their own template had
             // been skipped depended on the model deciding to repeat it, and
@@ -8195,27 +8595,42 @@ async fn execute_tool<R: tauri::Runtime>(
                 let _ = on_event.send(StreamEvent::Status(format!("⚠️ {problem}")));
             }
 
-            match built {
+            let (written, said) = match built {
                 Some((kind, doc, template_problem)) => {
                     match workspace::write_bytes(root, &path, &doc, overwrite) {
                         Ok(()) => {
                             let note = template_problem
                                 .map(|p| format!(" Tell the user: {p}"))
                                 .unwrap_or_default();
-                            format!(
+                            let said = format!(
                                 "Wrote {path} as a real {kind} file ({bytes} bytes), built from \
                                  the Markdown you supplied. The user can open it \
                                  directly.{note}"
-                            )
+                            );
+                            (Some(doc), said)
                         }
-                        Err(e) => format!("Could not write {path}: {e}"),
+                        Err(e) => (None, format!("Could not write {path}: {e}")),
                     }
                 }
                 None => match workspace::write_file(root, &path, content, overwrite) {
-                    Ok(()) => format!("Wrote {bytes} bytes to {path}."),
-                    Err(e) => format!("Could not write {path}: {e}"),
+                    Ok(()) => (
+                        Some(content.as_bytes().to_vec()),
+                        format!("Wrote {bytes} bytes to {path}."),
+                    ),
+                    Err(e) => (None, format!("Could not write {path}: {e}")),
                 },
+            };
+            // Named under the reply, so what was saved is never only in a
+            // collapsed step list. A working note is recorded here, with what
+            // was written, so it can be removed later by its id alone: the
+            // interface never names a location on disk.
+            if let Some(bytes) = written {
+                let note = working_note
+                    .then(|| working_notes::record(ctx.app, root, &path, &bytes).ok())
+                    .flatten();
+                let _ = on_event.send(StreamEvent::FileWritten { path, note });
             }
+            said
         }
         other => format!("Unknown tool: {other}."),
     }
@@ -8281,14 +8696,22 @@ fn confirm_write<R: tauri::Runtime>(
     verb: &str,
     bytes: usize,
     preview: &str,
+    working_note: bool,
 ) -> bool {
     use tauri_plugin_dialog::{DialogExt, MessageDialogButtons, MessageDialogKind};
+    let note = if working_note {
+        "\n\nThis is a working note: the assistant writes it to help with the task. You \
+         can remove it from under the reply once you are happy with the result."
+    } else {
+        ""
+    };
     app.dialog()
         .message(format!(
-            "The assistant wants to {} “{}” in your workspace folder ({} bytes).\n\n{}",
+            "The assistant wants to {} “{}” in your workspace folder ({} bytes).{}\n\n{}",
             verb.to_lowercase(),
             path,
             bytes,
+            note,
             preview
         ))
         .title(format!("{verb} this file?",))
@@ -8434,6 +8857,19 @@ enum StreamEvent {
     /// by a failure. Treating any of them as acceptance destroys the branch the
     /// rollback exists to save, which is what happened on every bad key.
     Accepted,
+    /// Take the unfinished artifact at the end of the reply away: it is being
+    /// written again, whole (`write_artifact_in_parts`).
+    DropOpenArtifact,
+    /// Bytes are still arriving from the model, at most once a second. The
+    /// window's heartbeat: it is how a reply that is thinking, or writing an
+    /// artifact part, is told from one that has gone quiet.
+    Alive,
+    /// A file was written to the workspace folder. `note` is the id of the
+    /// record kept when it is a working note, for `remove_working_notes`.
+    FileWritten {
+        path: String,
+        note: Option<String>,
+    },
     Done,
     Error(String),
 }
@@ -8451,28 +8887,8 @@ async fn post_completion(
 /// Stream a chat completion, emitting Token events. Does NOT emit Done.
 /// Returns the full accumulated content so callers can check whether the
 /// reply had any *visible* text (reasoning markup renders as nothing).
-async fn stream_completion(
-    client: &reqwest::Client,
-    route: &ChatRoute,
-    model: &str,
-    messages: &[serde_json::Value],
-    cancel: &Option<Arc<AtomicBool>>,
-    on_event: &Channel<StreamEvent>,
-) -> Result<(String, bool), String> {
-    stream_completion_max(
-        client,
-        route,
-        model,
-        messages,
-        glm::DEFAULT_MAX_TOKENS,
-        None,
-        cancel,
-        on_event,
-    )
-    .await
-}
-
-/// Like `stream_completion` but with an explicit token budget — the final
+///
+/// With an explicit token budget — the final
 /// research wrap-up needs extra headroom so GLM's reasoning doesn't consume the
 /// whole budget before it writes the answer (which showed up as an empty reply).
 // clippy::too_many_arguments: eight, and each one is a distinct thing the
@@ -8493,6 +8909,55 @@ async fn stream_completion_max(
     // what to say about it: "cut off" mid-agent-loop is not the same event as
     // "cut off" at the end of a plain answer.
 ) -> Result<(String, bool), String> {
+    // Asked once more, within the limit, when the provider refuses the
+    // request for asking for more output than it allows. Nothing has been
+    // streamed at that point, so the person sees one reply.
+    let mut max_tokens = max_tokens;
+    let mut asked_again = false;
+    loop {
+        match stream_completion_once(
+            client,
+            route,
+            model,
+            messages,
+            max_tokens,
+            reasoning_effort,
+            cancel,
+            on_event,
+        )
+        .await
+        {
+            Ok(done) => return Ok(done),
+            Err(error) => {
+                if let Some(ceiling) = error
+                    .ceiling
+                    .filter(|c| !asked_again && !route.local && *c < max_tokens)
+                {
+                    remember_ceiling(model, ceiling);
+                    max_tokens = ceiling;
+                    asked_again = true;
+                    continue;
+                }
+                let message = route.name_errors(error.to_string());
+                let _ = on_event.send(StreamEvent::Error(message.clone()));
+                return Err(message);
+            }
+        }
+    }
+}
+
+/// One request of `stream_completion_max`, which reports its failure.
+#[allow(clippy::too_many_arguments)]
+async fn stream_completion_once(
+    client: &reqwest::Client,
+    route: &ChatRoute,
+    model: &str,
+    messages: &[serde_json::Value],
+    max_tokens: u32,
+    reasoning_effort: Option<&str>,
+    cancel: &Option<Arc<AtomicBool>>,
+    on_event: &Channel<StreamEvent>,
+) -> Result<(String, bool), glm::CompletionError> {
     // "none" is how Quick answers turns GLM's reasoning off. A model on this
     // computer ignores `reasoning_effort`, and is told through its chat
     // template instead.
@@ -8551,6 +9016,10 @@ async fn stream_completion_max(
                 let _ = on_event.send(StreamEvent::Accepted);
                 true
             }
+            glm::CompletionEvent::Alive => {
+                let _ = on_event.send(StreamEvent::Alive);
+                true
+            }
         },
     )
     .await;
@@ -8558,11 +9027,7 @@ async fn stream_completion_max(
     match result {
         Ok(content) => Ok((content, cut)),
         Err(error) if error.kind == glm::ErrorKind::Cancelled => Ok((String::new(), false)),
-        Err(error) => {
-            let message = route.name_errors(error.to_string());
-            let _ = on_event.send(StreamEvent::Error(message.clone()));
-            Err(message)
-        }
+        Err(error) => Err(error),
     }
 }
 
@@ -8658,8 +9123,10 @@ impl RoundAccum {
             if !c.is_empty() {
                 if self.content.len() + c.len() > glm::MAX_STREAM_CONTENT_BYTES {
                     self.overflow = Some(
-                        "The model sent a reply larger than this app will hold, so it was \
-                         stopped. What arrived before that is kept."
+                        "The reply grew larger than this app will hold, so it was stopped: \
+                         the limit keeps a faulty reply from filling this computer's memory. \
+                         What arrived before that is kept. For the rest, ask for it in \
+                         smaller parts, one per message."
                             .into(),
                     );
                     return None;
@@ -8676,7 +9143,9 @@ impl RoundAccum {
                 if idx >= MAX_TOOL_CALLS_PER_ROUND {
                     self.overflow = Some(format!(
                         "The model asked for tool call number {idx}, and this app allows \
-                         {MAX_TOOL_CALLS_PER_ROUND} in one turn. The reply has been stopped."
+                         {MAX_TOOL_CALLS_PER_ROUND} in one turn, a limit that stops a faulty \
+                         reply from running away. The reply has been stopped. Press Try \
+                         again, or ask for fewer things in one message."
                     ));
                     return token;
                 }
@@ -8699,7 +9168,9 @@ impl RoundAccum {
                     if slot.arguments.len() + a.len() > MAX_TOOL_ARGUMENT_BYTES {
                         self.overflow = Some(
                             "The model sent a tool call larger than this app will hold, \
-                             so the reply has been stopped."
+                             so the reply has been stopped: the limit keeps a faulty reply \
+                             from filling this computer's memory. Press Try again, or ask \
+                             for the work in smaller steps, one per message."
                                 .into(),
                         );
                         return token;
@@ -8830,13 +9301,34 @@ async fn stream_tool_round(
     cancel: &Option<Arc<AtomicBool>>,
     on_event: &Channel<StreamEvent>,
 ) -> Result<RoundAccum, String> {
-    let resp = post_completion(client, route, body).await?;
+    let mut resp = post_completion(client, route, body).await?;
     if !resp.status().is_success() {
         let status = resp.status();
         let text = read_error_text(resp).await;
-        let msg = route.name_errors(completion_error_message(status, &text));
-        let _ = on_event.send(StreamEvent::Error(msg.clone()));
-        return Err(msg);
+        // Refused for asking more output than the model allows: asked once
+        // more within what the refusal states, as `stream_completion_max` does.
+        let asked = body["max_tokens"].as_u64().unwrap_or(0);
+        let ceiling = (status == reqwest::StatusCode::BAD_REQUEST && !route.local)
+            .then(|| glm::stated_output_ceiling(&text))
+            .flatten()
+            .filter(|c| u64::from(*c) < asked);
+        let Some(ceiling) = ceiling else {
+            let msg = route.name_errors(completion_error_message(status, &text));
+            let _ = on_event.send(StreamEvent::Error(msg.clone()));
+            return Err(msg);
+        };
+        let model = body["model"].as_str().unwrap_or(glm::DEFAULT_MODEL);
+        remember_ceiling(model, ceiling);
+        let mut within = body.clone();
+        within["max_tokens"] = ceiling.into();
+        resp = post_completion(client, route, &within).await?;
+        if !resp.status().is_success() {
+            let status = resp.status();
+            let text = read_error_text(resp).await;
+            let msg = route.name_errors(completion_error_message(status, &text));
+            let _ = on_event.send(StreamEvent::Error(msg.clone()));
+            return Err(msg);
+        }
     }
     // The research path posts its own rounds rather than going through
     // `glm::complete`, so acceptance is announced here for the same reason and
@@ -8847,6 +9339,7 @@ async fn stream_tool_round(
     let mut stream = resp.bytes_stream();
     let mut buf = String::new();
     let mut thinking_shown = false;
+    let mut alive_at = None;
     let mut runaway_checked = 0usize;
     let mut ended = false;
     while !ended {
@@ -8858,7 +9351,13 @@ async fn stream_tool_round(
                 if is_cancelled(cancel) {
                     return Ok(acc); // caller notices the cancel and wraps up
                 }
-                let chunk = chunk.map_err(|e| route.name_errors(stream_read_error(e)))?;
+                let before_answer =
+                    acc.tool_calls.is_empty() && strip_reasoning(&acc.content).trim().is_empty();
+                let chunk =
+                    chunk.map_err(|e| route.name_errors(stream_read_error(e, before_answer)))?;
+                if glm::alive_due(&mut alive_at) {
+                    let _ = on_event.send(StreamEvent::Alive);
+                }
                 buf.push_str(&String::from_utf8_lossy(&chunk));
                 // `buf` is only drained when a newline arrives, so a stream
                 // that sends bytes and never a newline is an unbounded
@@ -8866,7 +9365,9 @@ async fn stream_tool_round(
                 // plain-chat decoder, which got it in 1.6.2 while this did not.
                 if buf.len() > glm::MAX_SSE_LINE_BYTES {
                     let msg = "The model sent a single line of reply larger than this app \
-                               will hold. The reply has been stopped."
+                               will hold, which a working reply never does, so the reply has \
+                               been stopped. Press Try again; if it happens again, ask for a \
+                               shorter answer."
                         .to_string();
                     let _ = on_event.send(StreamEvent::Error(msg.clone()));
                     return Err(msg);
@@ -8884,6 +9385,10 @@ async fn stream_tool_round(
             };
             let data = data.trim();
             if data == "[DONE]" {
+                // As in glm::complete: a press as the round ends in thinking.
+                if acc.tool_calls.is_empty() && glm::answer_now_due(&acc.content, thinking_shown) {
+                    acc.truncated = true;
+                }
                 return Ok(acc);
             }
             if let Ok(v) = serde_json::from_str::<serde_json::Value>(data) {
@@ -8920,6 +9425,14 @@ async fn stream_tool_round(
                     let _ = on_event.send(StreamEvent::Status("🤔 Thinking…".into()));
                 }
             }
+        }
+        // "Answer now" (glm::ANSWER_NOW): a round that is only thinking ends as
+        // one that thought until the limit, which the tool loop answers by
+        // asking again without tools and with thinking off, from what the
+        // research has found so far. Not while a tool call is being written.
+        if acc.tool_calls.is_empty() && glm::answer_now_due(&acc.content, thinking_shown) {
+            acc.truncated = true;
+            return Ok(acc);
         }
     }
     Ok(acc)
@@ -9048,8 +9561,466 @@ fn is_runaway(content: &str) -> bool {
     content.len() > 160_000
 }
 
-const RUNAWAY_MSG: &str =
-    "The model got stuck repeating itself, so I stopped it. Please try asking again.";
+// Every message below ends a reply that did not give the person what they
+// asked for, so each one says what happened, why, and what to do next in
+// Sovatela itself, in that order. "Please try
+// again" alone sent people to ask somewhere else why it failed, which is the
+// thing these are here to prevent (owner, 2026-12-23).
+const RUNAWAY_MSG: &str = "The model got stuck repeating the same text, a fault language \
+    models sometimes fall into, so I stopped it. Press Try again: a fresh attempt usually \
+    works. If it repeats, ask more specifically, or start a new chat (＋ New chat).";
+
+/// A reply that ended with no answer in it and did not reach the length limit.
+const EMPTY_REPLY_MSG: &str = "The model finished without writing an answer. It happens \
+    now and then: the model stops after thinking, or writes a request for a tool in a form \
+    Sovatela can't read. Press Try again: that usually works. If it happens again, ask more \
+    specifically, or start a new chat (＋ New chat).";
+
+/// Shown while the reply is asked for again with thinking off.
+const ANSWERING_STRAIGHT_AWAY: &str =
+    "💭 The model used its whole reply thinking — asking it to answer straight away…";
+/// The same pass, when it was the user who stopped the thinking.
+const ANSWERING_ON_REQUEST: &str =
+    "💭 Thinking stopped — asking the model to answer straight away…";
+
+/// After a reply that reached the length limit with an answer in it. The
+/// opening words are how the interface recognises it (`ENDINGS` in text.js,
+/// `ArtifactCard` on the iPhone), so they do not change.
+const CUT_OFF_NOTE: &str = "\n\n_(Answer cut off at the length limit for one reply: the \
+    model's thinking and its answer share that limit, and this answer needed more. Press \
+    Continue and it carries on from here.)_";
+
+/// The length limit was spent on thinking and no answer was written.
+fn thought_out_message(asked_again: bool) -> String {
+    let what = if asked_again {
+        "The model used up the length limit for one reply while thinking, even when asked \
+         again to answer straight away, so no answer was written."
+    } else {
+        "The model used up the length limit for one reply while thinking, so no answer was \
+         written."
+    };
+    format!(
+        "{what} Its thinking and its answer share that limit, and a large request can use \
+         all of it on planning. To get your answer, ask for less in one message: split the request into \
+         parts, or for a page or table ask for fewer items or features, then ask for the \
+         rest in the next message. If this chat is long, a new chat (＋ New chat) also helps."
+    )
+}
+
+/// How many times an answer cut off at the length limit is continued by
+/// itself before the person is offered Continue. Each one sends the whole
+/// conversation again, with what was written, so this is kept small.
+const AUTO_CONTINUATIONS: usize = 2;
+
+const CONTINUING: &str = "↪ The answer reached the length limit — continuing it…";
+
+const CONTINUE_INSTRUCTION: &str = "Your reply above was cut off at the length limit. \
+    Continue it exactly where it stopped, even mid-sentence or mid-word: don't repeat \
+    anything already written, don't start over, and don't comment on the interruption.";
+
+/// The instruction, with the last words written quoted. The end of a long
+/// reply is far from the instruction, and a model told only to carry on can
+/// start the reply, or its last paragraph, over; quoting the end puts the
+/// place to carry on from next to the instruction. And a reply cut off just
+/// as it ended has nothing more to say, so "nothing" is a valid answer.
+fn continue_instruction(so_far: &str) -> String {
+    const TAIL_CHARS: usize = 300;
+    let count = so_far.chars().count();
+    let tail: String = so_far
+        .chars()
+        .skip(count.saturating_sub(TAIL_CHARS))
+        .collect();
+    format!(
+        "{CONTINUE_INSTRUCTION} It stopped right after this:\n\n«{tail}»\n\nWrite only what \
+         comes next. If that was already the end of the reply, write nothing at all."
+    )
+}
+
+/// Fence labels that hold prose rather than code (`CODE` and `RENDERABLE` in
+/// text.js decide what is an artifact; these are the labels it leaves in the
+/// text). An answer cut inside one of these is continued like any text.
+const PROSE_FENCES: &[&str] = &[
+    "",
+    "markdown",
+    "md",
+    "text",
+    "txt",
+    "plain",
+    "plaintext",
+    "quote",
+    "output",
+    "log",
+    "csv",
+    "email",
+];
+
+/// The artifact an answer was cut off inside, if it was: the label and title
+/// of a fence that was opened and never closed.
+#[derive(Debug, PartialEq)]
+struct OpenArtifact {
+    lang: String,
+    title: String,
+}
+
+fn open_artifact(visible: &str) -> Option<OpenArtifact> {
+    let mut open: Option<&str> = None;
+    for line in visible.lines() {
+        let Some(info) = line.trim_start().strip_prefix("```") else {
+            continue;
+        };
+        open = match open {
+            Some(_) => None,
+            None => Some(info),
+        };
+    }
+    let info = open?.trim();
+    let (lang, title) = match info.split_once(char::is_whitespace) {
+        Some((lang, title)) => (lang.to_lowercase(), title.trim().to_string()),
+        None => (info.to_lowercase(), String::new()),
+    };
+    (!PROSE_FENCES.contains(&lang.as_str())).then_some(OpenArtifact { lang, title })
+}
+
+/// An answer stopped at the length limit with something written. Cut inside
+/// an artifact, the artifact is written again in parts, each in a reply of
+/// its own; otherwise the answer is continued, up to `AUTO_CONTINUATIONS`
+/// times, into the same reply. What is still short after that gets the note
+/// and its Continue button. A model on this computer gets the note at once:
+/// its window holds about one reply, so a continuation would not fit.
+#[allow(clippy::too_many_arguments)]
+async fn finish_cut_reply(
+    client: &reqwest::Client,
+    route: &ChatRoute,
+    model: &str,
+    convo: &[serde_json::Value],
+    written: &str,
+    cancel: &Option<Arc<AtomicBool>>,
+    on_event: &Channel<StreamEvent>,
+) -> Result<(), String> {
+    if is_cancelled(cancel) {
+        return Ok(());
+    }
+    let note = || {
+        let _ = on_event.send(StreamEvent::Token(CUT_OFF_NOTE.into()));
+    };
+    if route.local {
+        note();
+        return Ok(());
+    }
+    close_open_reasoning(written, on_event);
+    let mut so_far = strip_reasoning(written);
+    if let Some(open) = open_artifact(&so_far) {
+        return write_artifact_in_parts(client, route, model, convo, &open, cancel, on_event).await;
+    }
+    for _ in 0..AUTO_CONTINUATIONS {
+        let _ = on_event.send(StreamEvent::Status(CONTINUING.into()));
+        let mut messages = convo.to_vec();
+        messages.push(serde_json::json!({ "role": "assistant", "content": so_far }));
+        add_instruction(
+            &mut messages,
+            "user",
+            &continue_instruction(&so_far),
+            model,
+            route.local,
+        );
+        // Thinking off: the planning was done for the part already written,
+        // and thinking again would spend the new reply's room on it.
+        let (more, cut) = stream_completion_max(
+            client,
+            route,
+            model,
+            &messages,
+            full_output(model, route.local),
+            Some("none"),
+            cancel,
+            on_event,
+        )
+        .await?;
+        if is_cancelled(cancel) {
+            return Ok(());
+        }
+        let more = strip_reasoning(&more);
+        if more.trim().is_empty() {
+            // Told to write nothing if the reply had already ended: it had.
+            return Ok(());
+        }
+        so_far.push_str(&more);
+        if !cut {
+            return Ok(());
+        }
+        if open_artifact(&so_far).is_some() {
+            // The continuation went into an artifact and stopped there; its
+            // chip offers Write it shorter.
+            break;
+        }
+    }
+    note();
+    Ok(())
+}
+
+const ARTIFACT_PART_TOOL: &str = "write_artifact_part";
+
+/// How many replies an artifact may be written over, and how large it may
+/// grow, before it is given up as unfinished.
+const MAX_ARTIFACT_ROUNDS: usize = 12;
+const MAX_ARTIFACT_BYTES: usize = 2 * 1024 * 1024;
+
+fn artifact_part_tool() -> serde_json::Value {
+    serde_json::json!({
+        "type": "function",
+        "function": {
+            "name": ARTIFACT_PART_TOOL,
+            "description": "Write one part of an artifact that is too large for one reply. \
+                Call it once per part, in order. Each part continues exactly where the one \
+                before stopped and ends at the end of a line: no repeats, no ``` fences. \
+                Set last to true on the final part; the app then joins the parts and \
+                shows the artifact.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "content": { "type": "string", "description": "This part's code, at most about 250 lines" },
+                    "last": { "type": "boolean", "description": "True on the final part" }
+                },
+                "required": ["content", "last"]
+            }
+        }
+    })
+}
+
+/// A part as the model sent it, without a fence it added anyway.
+fn artifact_part_text(content: &str) -> &str {
+    let mut text = content;
+    if text.trim_start().starts_with("```") {
+        text = text
+            .trim_start()
+            .split_once('\n')
+            .map(|(_, rest)| rest)
+            .unwrap_or("");
+    }
+    let trimmed = text.trim_end();
+    trimmed.strip_suffix("```").unwrap_or(text)
+}
+
+/// An artifact cut off at the length limit, written again in parts: each
+/// reply writes one part through `write_artifact_part`, which the request
+/// requires, and Sovatela joins them and shows the whole artifact. The parts
+/// are sent back with each request, so the model continues from its own
+/// text; that is what makes a long artifact cost more input than a short one.
+#[allow(clippy::too_many_arguments)]
+async fn write_artifact_in_parts(
+    client: &reqwest::Client,
+    route: &ChatRoute,
+    model: &str,
+    convo: &[serde_json::Value],
+    open: &OpenArtifact,
+    cancel: &Option<Arc<AtomicBool>>,
+    on_event: &Channel<StreamEvent>,
+) -> Result<(), String> {
+    let name = if open.title.is_empty() {
+        "The artifact".to_string()
+    } else {
+        format!("“{}”", open.title)
+    };
+    let _ = on_event.send(StreamEvent::Status(format!(
+        "📐 {name} didn't fit in one reply — writing it in parts…"
+    )));
+    // The half that was streamed goes: the whole one replaces it.
+    let _ = on_event.send(StreamEvent::DropOpenArtifact);
+    let mut messages = convo.to_vec();
+    add_instruction(
+        &mut messages,
+        "user",
+        &format!(
+            "Your previous reply was cut off at the length limit inside the {} artifact{}. \
+             Write the whole artifact again from the start with the {ARTIFACT_PART_TOOL} \
+             tool, in parts of at most about 250 lines, each ending at the end of a line. \
+             Each part continues exactly where the one before stopped. Set last to true on \
+             the final part. Plan briefly: write the artifact in the parts, not in your \
+             thinking.",
+            open.lang,
+            if open.title.is_empty() {
+                String::new()
+            } else {
+                format!(" “{}”", open.title)
+            }
+        ),
+        model,
+        route.local,
+    );
+    let mut code = String::new();
+    let mut parts = 0usize;
+    for _ in 0..MAX_ARTIFACT_ROUNDS {
+        if is_cancelled(cancel) {
+            return Ok(());
+        }
+        let body = serde_json::json!({
+            "model": model, "messages": messages, "stream": true,
+            "tools": [artifact_part_tool()],
+            "tool_choice": { "type": "function", "function": { "name": ARTIFACT_PART_TOOL } },
+            "max_tokens": full_output(model, route.local),
+            // Thinking off. At its default GLM-5.3 thought for 21,951 of
+            // 24,576 tokens on a 25-city table and wrote a third of it; with
+            // thinking off it wrote all of it in 2,388 (owner's probe,
+            // 2026-12-23). Only a Scaleway route gets here.
+            "reasoning_effort": "none",
+            "stream_options": { "include_usage": true }
+        });
+        let acc = stream_tool_round(client, route, &body, cancel, on_event).await?;
+        if is_cancelled(cancel) {
+            return Ok(());
+        }
+        close_open_reasoning(&acc.content, on_event);
+        let call = acc.tool_calls.iter().find(|t| t.name == ARTIFACT_PART_TOOL);
+        let args = call
+            .filter(|_| !acc.truncated)
+            .and_then(|t| parse_tool_args(&t.arguments));
+        let (Some(call), Some(args)) = (call, args) else {
+            if call.is_none() && !acc.truncated {
+                // It answered without the tool, which the request required:
+                // nothing more will come.
+                break;
+            }
+            add_instruction(
+                &mut messages,
+                "user",
+                "Your last part was cut off before it was complete, so it was not kept. \
+                 Write that part again, shorter: at most about 120 lines.",
+                model,
+                route.local,
+            );
+            continue;
+        };
+        let part = artifact_part_text(args["content"].as_str().unwrap_or(""));
+        code.push_str(part);
+        if !code.ends_with('\n') {
+            code.push('\n');
+        }
+        parts += 1;
+        let last = args["last"].as_bool().unwrap_or(false);
+        if last || code.len() > MAX_ARTIFACT_BYTES {
+            let _ = on_event.send(StreamEvent::Token(format!(
+                "\n\n```{} {}\n{}```\n",
+                open.lang, open.title, code
+            )));
+            return Ok(());
+        }
+        let _ = on_event.send(StreamEvent::Status(format!(
+            "📐 Writing {name} in parts: {parts} done"
+        )));
+        messages.push(serde_json::json!({
+            "role": "assistant", "content": acc.content,
+            "tool_calls": [{
+                "id": call.id, "type": "function",
+                "function": { "name": ARTIFACT_PART_TOOL, "arguments": args.to_string() }
+            }]
+        }));
+        messages.push(serde_json::json!({
+            "role": "tool", "tool_call_id": call.id,
+            "content": format!(
+                "Part {parts} kept ({} lines so far). Write part {} with \
+                 {ARTIFACT_PART_TOOL}, continuing exactly where part {parts} stopped; \
+                 set last to true on the final part.",
+                code.lines().count(),
+                parts + 1
+            )
+        }));
+    }
+    if code.is_empty() {
+        let _ = on_event.send(StreamEvent::Error(PARTS_FAILED_MSG.into()));
+    } else {
+        // Open fence and a closing line: the chip says unfinished and why.
+        let _ = on_event.send(StreamEvent::Token(format!(
+            "\n\n```{} {}\n{}{}",
+            open.lang, open.title, code, PARTS_UNFINISHED_NOTE
+        )));
+    }
+    Ok(())
+}
+
+const PARTS_FAILED_MSG: &str = "The artifact didn't fit in one reply, and writing it in \
+    parts didn't work either: the model wrote no part Sovatela could keep. Press Try again, \
+    or ask for a smaller version, with fewer items or features.";
+
+const PARTS_UNFINISHED_NOTE: &str = "\n\n⚠️ This was written in parts, and the parts stopped \
+    before the last one, so it isn't run. Press Try again, or ask for a smaller version, with \
+    fewer items or features.";
+
+/// Close a reasoning block the model left open. Everything after an unclosed
+/// `<think>` is hidden, by `strip_reasoning` here and `cleanText` in the
+/// interface, so an answer streamed into the same reply after one would be
+/// written and never shown.
+fn close_open_reasoning(content: &str, on_event: &Channel<StreamEvent>) {
+    if content.rfind("<think>") > content.rfind("</think>") {
+        let _ = on_event.send(StreamEvent::Token("</think>\n\n".into()));
+    }
+}
+
+/// A reply came back with nothing to show. When the length limit went on
+/// thinking, the answer is asked for once more with thinking off, which is what
+/// gets one; otherwise, or if that also comes back empty, the person is told
+/// what to do. Never ends the turn silently.
+#[allow(clippy::too_many_arguments)]
+async fn recover_invisible_reply(
+    client: &reqwest::Client,
+    route: &ChatRoute,
+    model: &str,
+    convo: &[serde_json::Value],
+    raw: &str,
+    truncated: bool,
+    thinking_was_off: bool,
+    cancel: &Option<Arc<AtomicBool>>,
+    on_event: &Channel<StreamEvent>,
+) -> Result<(), String> {
+    if is_cancelled(cancel) {
+        return Ok(());
+    }
+    if !truncated {
+        let _ = on_event.send(StreamEvent::Error(EMPTY_REPLY_MSG.into()));
+        return Ok(());
+    }
+    if thinking_was_off {
+        let _ = on_event.send(StreamEvent::Error(thought_out_message(false)));
+        return Ok(());
+    }
+    close_open_reasoning(raw, on_event);
+    let _ = on_event.send(StreamEvent::Status(
+        if glm::answer_now_used() {
+            ANSWERING_ON_REQUEST
+        } else {
+            ANSWERING_STRAIGHT_AWAY
+        }
+        .into(),
+    ));
+    let (again, cut) = stream_completion_max(
+        client,
+        route,
+        model,
+        convo,
+        full_output(model, route.local),
+        Some("none"),
+        cancel,
+        on_event,
+    )
+    .await?;
+    if is_cancelled(cancel) {
+        return Ok(());
+    }
+    if strip_reasoning(&again).is_empty() {
+        eprintln!(
+            "[chat] answered again without thinking, still invisible ({}B raw)",
+            again.len()
+        );
+        let _ = on_event.send(StreamEvent::Error(thought_out_message(true)));
+        return Ok(());
+    }
+    // Thinking was off for this answer, so it carries the same mark as a
+    // Quick answer: it is the less careful kind.
+    let _ = on_event.send(StreamEvent::Quick);
+    if cut {
+        finish_cut_reply(client, route, model, convo, &again, cancel, on_event).await?;
+    }
+    Ok(())
+}
 
 /// `is_runaway` rescans the entire accumulated reply, so calling it on every
 /// streamed delta costs O(n²) over a turn — by the time a large artifact
@@ -9354,6 +10325,7 @@ async fn compact_payload<R: tauri::Runtime>(
 async fn send_chat(
     app: tauri::AppHandle,
     state: tauri::State<'_, Cancellations>,
+    answer_nows: tauri::State<'_, AnswerNows>,
     messages: Vec<serde_json::Value>,
     web_search: bool,
     force_search: bool,
@@ -9414,20 +10386,29 @@ async fn send_chat(
         }
     };
 
-    run_chat(
-        app,
-        settings,
-        route,
-        cancel,
-        messages,
-        web_search,
-        force_search,
-        quick,
-        project_id,
-        conversation_id,
-        on_event,
-    )
-    .await
+    let answer_now = request_id
+        .as_deref()
+        .map(|id| answer_nows.get(id))
+        .unwrap_or_default();
+    let _answer_now_cleanup = AnswerNowCleanup(answer_nows.inner(), request_id.clone());
+    glm::ANSWER_NOW
+        .scope(
+            answer_now,
+            run_chat(
+                app,
+                settings,
+                route,
+                cancel,
+                messages,
+                web_search,
+                force_search,
+                quick,
+                project_id,
+                conversation_id,
+                on_event,
+            ),
+        )
+        .await
 }
 
 /// The whole chat/tool-loop engine behind `send_chat`, with its environment
@@ -9705,7 +10686,8 @@ async fn run_chat<R: tauri::Runtime>(
                         "type": "object",
                         "properties": {
                             "path": { "type": "string", "description": "File path relative to the workspace folder" },
-                            "content": { "type": "string", "description": "The full text to write" }
+                            "content": { "type": "string", "description": "The full text to write" },
+                            "working_note": { "type": "boolean", "description": "true for a plan or note you write only to help you do the task, which the user did not ask for. The user is told it is one and can remove it in one step once they are happy with the result. Leave it out for anything the user asked for." }
                         },
                         "required": ["path", "content"]
                     }
@@ -9795,7 +10777,7 @@ async fn run_chat<R: tauri::Runtime>(
             // truncated mid-artifact. Reasoning counts against this too.
             let mut body = serde_json::json!({
                 "model": model, "messages": round_msgs, "tools": round_tools, "stream": true,
-                "max_tokens": MAX_OUTPUT_TOKENS,
+                "max_tokens": full_output(model, route.local),
                 "stream_options": { "include_usage": true }
             });
             if round == 0 && force_search {
@@ -9838,10 +10820,16 @@ async fn run_chat<R: tauri::Runtime>(
                 if !visible.is_empty() {
                     // Real final answer — its tokens were already forwarded live.
                     if acc.truncated {
-                        let _ = on_event.send(StreamEvent::Token(
-                            "\n\n_(Answer cut off at the length limit — ask me to continue.)_"
-                                .into(),
-                        ));
+                        finish_cut_reply(
+                            &client,
+                            &route,
+                            model,
+                            &convo,
+                            &acc.content,
+                            &cancel,
+                            &on_event,
+                        )
+                        .await?;
                     }
                     let _ = on_event.send(StreamEvent::Done);
                     return Ok(());
@@ -9896,19 +10884,54 @@ async fn run_chat<R: tauri::Runtime>(
                     }));
                     continue;
                 }
-                // Nothing to salvage — force one plain pass without tools, and
-                // never end the turn silently.
-                let (content, _) =
-                    stream_completion(&client, &route, model, &convo, &cancel, &on_event).await?;
-                if strip_reasoning(&content).is_empty() && !is_cancelled(&cancel) {
+                // Nothing to salvage. When the round reached the length limit,
+                // its thinking took the whole reply: asked again the same way
+                // it does the same, so the answer is asked for with thinking
+                // off. Otherwise one plain pass without tools, at the full
+                // length limit. It had the 8k default until 2026-12, half the
+                // round's, so a round that ran out of room thinking was
+                // followed by one with less room (found by the owner on
+                // 1.10.9). Never end the turn silently.
+                if acc.truncated {
+                    recover_invisible_reply(
+                        &client,
+                        &route,
+                        model,
+                        &convo,
+                        &acc.content,
+                        true,
+                        false,
+                        &cancel,
+                        &on_event,
+                    )
+                    .await?;
+                    let _ = on_event.send(StreamEvent::Done);
+                    return Ok(());
+                }
+                close_open_reasoning(&acc.content, &on_event);
+                let (content, cut) = stream_completion_max(
+                    &client,
+                    &route,
+                    model,
+                    &convo,
+                    full_output(model, route.local),
+                    None,
+                    &cancel,
+                    &on_event,
+                )
+                .await?;
+                if strip_reasoning(&content).is_empty() {
                     eprintln!(
                         "[search] forced no-tools pass also invisible ({}B raw)",
                         content.len()
                     );
-                    let _ = on_event.send(StreamEvent::Error(
-                        "I ran into trouble writing up the answer — please try asking again."
-                            .into(),
-                    ));
+                    recover_invisible_reply(
+                        &client, &route, model, &convo, &content, cut, false, &cancel, &on_event,
+                    )
+                    .await?;
+                } else if cut {
+                    finish_cut_reply(&client, &route, model, &convo, &content, &cancel, &on_event)
+                        .await?;
                 }
                 let _ = on_event.send(StreamEvent::Done);
                 return Ok(());
@@ -10046,25 +11069,28 @@ async fn run_chat<R: tauri::Runtime>(
             route.local,
         );
         // Extra token headroom so reasoning + a full synthesis both fit.
-        let (content, _) = stream_completion_max(
+        let (content, cut) = stream_completion_max(
             &client,
             &route,
             model,
             &convo,
-            MAX_OUTPUT_TOKENS,
+            full_output(model, route.local),
             None,
             &cancel,
             &on_event,
         )
         .await?;
-        if strip_reasoning(&content).is_empty() && !is_cancelled(&cancel) {
+        if strip_reasoning(&content).is_empty() {
             eprintln!(
                 "[search] exhausted-rounds pass invisible ({}B raw)",
                 content.len()
             );
-            let _ = on_event.send(StreamEvent::Error(
-                "I ran into trouble writing up the answer — please try asking again.".into(),
-            ));
+            recover_invisible_reply(
+                &client, &route, model, &convo, &content, cut, false, &cancel, &on_event,
+            )
+            .await?;
+        } else if cut {
+            finish_cut_reply(&client, &route, model, &convo, &content, &cancel, &on_event).await?;
         }
         let _ = on_event.send(StreamEvent::Done);
         return Ok(());
@@ -10087,23 +11113,23 @@ async fn run_chat<R: tauri::Runtime>(
         &route,
         model,
         &convo,
-        MAX_OUTPUT_TOKENS,
+        full_output(model, route.local),
         quick.then_some("none"),
         &cancel,
         &on_event,
     )
     .await?;
-    if strip_reasoning(&content).is_empty() && !is_cancelled(&cancel) {
-        let _ = on_event.send(StreamEvent::Error(
-            "I ran into trouble writing up the answer — please try asking again.".into(),
-        ));
-    } else if truncated && !is_cancelled(&cancel) {
-        // Say so. A reply that stops mid-artifact renders as a chip with no
-        // contents and no explanation, which reads as the app losing the answer
-        // rather than the model running out of room.
-        let _ = on_event.send(StreamEvent::Token(
-            "\n\n_(Answer cut off at the length limit — ask me to continue.)_".into(),
-        ));
+    if strip_reasoning(&content).is_empty() {
+        recover_invisible_reply(
+            &client, &route, model, &convo, &content, truncated, quick, &cancel, &on_event,
+        )
+        .await?;
+    } else if truncated {
+        // Never ends silently: a reply that stopped mid-artifact rendered as a
+        // chip with no contents and no explanation, which read as the app
+        // losing the answer rather than the model running out of room. It is
+        // continued, or the artifact written in parts, or it says so.
+        finish_cut_reply(&client, &route, model, &convo, &content, &cancel, &on_event).await?;
     }
     let _ = on_event.send(StreamEvent::Done);
     Ok(())
@@ -20024,7 +21050,7 @@ mod tests {
         assert!(custom.contains("endpoint_is_this_machine(&s.image_url)"));
         assert!(custom.contains("local_engine_client()"));
         assert!(custom.contains("custom_image_size(s, total_memory_bytes())"));
-        let generate = body("\nasync fn generate_image");
+        let generate = body("\nasync fn make_image");
         assert!(
             generate.contains("until_cancelled(&cancel, custom_image_generate(&s, &prompt))"),
             "Stop no longer ends the wait for a custom endpoint"
@@ -20228,11 +21254,26 @@ mod tests {
             glm::authentication_message(reqwest::StatusCode::FORBIDDEN)
                 .unwrap()
                 .to_string(),
-            "Could not reach Scaleway. Check your internet connection, then try again.".into(),
-            "Scaleway stopped responding (timed out). Please try again.".into(),
-            "Scaleway stopped responding mid-reply (timed out). Please try again.".into(),
-            "The connection to Scaleway dropped mid-reply. Please try again.".into(),
-            "The connection to Scaleway dropped mid-reply — please try again. (x)".into(),
+            "Could not reach Scaleway: the request didn't leave this computer, which usually \
+             means no internet connection, or a VPN or firewall in the way. Check your \
+             connection, then try again."
+                .into(),
+            "Scaleway stopped responding (timed out): nothing came back for five minutes, which \
+             usually means Scaleway is overloaded. Try again in a minute. If it keeps happening, \
+             status.scaleway.com shows whether Scaleway has an outage."
+                .into(),
+            "Scaleway stopped responding mid-reply (timed out), which usually means it is \
+             overloaded. Anything that arrived is kept above: Continue picks up from there, and \
+             Try again asks for the whole answer again."
+                .into(),
+            "The connection to Scaleway dropped mid-reply. That happens when the computer \
+             sleeps, the network changes, or a long reply's connection is closed along the way. \
+             Anything that arrived is kept above: Continue picks up from there, and Try again \
+             asks for the whole answer again."
+                .into(),
+            "The connection to Scaleway dropped mid-reply. (x)".into(),
+            glm::mid_reply_message(true, true).into(),
+            glm::mid_reply_message(false, true).into(),
             completion_error_message(reqwest::StatusCode::BAD_GATEWAY, "upstream"),
             completion_error_message(
                 reqwest::StatusCode::BAD_REQUEST,
@@ -20246,8 +21287,9 @@ mod tests {
             include_str!("glm.rs").replace("\r\n", "\n"),
             lib_source()
         );
+        // The opening clause: the rest is wrapped across source lines.
         for m in &messages[1..6] {
-            let head = m.split(" (x)").next().unwrap();
+            let head = m.split(['.', ':', ',']).next().unwrap();
             assert!(sources.contains(head), "not the client's wording: {m}");
         }
         for m in &messages {
@@ -20257,9 +21299,285 @@ mod tests {
                 "{local}"
             );
             assert!(local.contains("this computer"), "{local}");
+            assert!(!local.contains("scaleway.com"), "{local}");
         }
         let scaleway = ChatRoute::scaleway("k".into());
         assert_eq!(scaleway.name_errors(messages[1].clone()), messages[1]);
+    }
+
+    /// Every refusal says what to do in Sovatela, and still gives what the
+    /// provider said. Owner, 2026-12-23: nobody should need another assistant
+    /// to find out what "Scaleway returned 429" means.
+    #[test]
+    fn a_refusal_says_what_to_do() {
+        let said = |code: reqwest::StatusCode| {
+            remote_chat_message(&completion_error_message(code, "{\"detail\":\"x\"}"))
+        };
+        let busy = said(reqwest::StatusCode::TOO_MANY_REQUESTS);
+        assert!(busy.starts_with("Scaleway is limiting requests"), "{busy}");
+        assert!(busy.contains("Wait a minute"), "{busy}");
+        assert!(
+            busy.ends_with("(Scaleway said 429 Too Many Requests: {\"detail\":\"x\"})"),
+            "{busy}"
+        );
+        let down = said(reqwest::StatusCode::BAD_GATEWAY);
+        assert!(down.contains("problem on its side") && down.contains("status.scaleway.com"));
+        let gone = said(reqwest::StatusCode::NOT_FOUND);
+        assert!(gone.contains("Settings → Chat model"), "{gone}");
+        let bill = said(reqwest::StatusCode::PAYMENT_REQUIRED);
+        assert!(bill.contains("payment method"), "{bill}");
+        let refused = said(reqwest::StatusCode::UNPROCESSABLE_ENTITY);
+        assert!(refused.contains("new chat"), "{refused}");
+        for code in [400u16, 402, 404, 408, 413, 422, 429, 500, 503, 504, 418] {
+            let status = reqwest::StatusCode::from_u16(code).unwrap();
+            let m = said(status);
+            assert!(
+                m.contains("Try again")
+                    || m.contains("send it again")
+                    || m.contains("Choose another"),
+                "{code}: {m}"
+            );
+            assert!(!m.starts_with("Scaleway returned"), "{code}: {m}");
+        }
+        // The context limit has its own advice, and anything that is not a
+        // refusal passes through as it was.
+        let long = completion_error_message(
+            reqwest::StatusCode::BAD_REQUEST,
+            "request (20009 tokens) exceeds the available context size (16384 tokens)",
+        );
+        assert_eq!(long, glm::CONTEXT_LIMIT_MSG);
+        assert_eq!(remote_chat_message(&long), long);
+        assert_eq!(
+            remote_chat_message("Could not reach Scaleway."),
+            "Could not reach Scaleway."
+        );
+        // On this computer the advice is about the engine.
+        let loading = local_chat_message(&completion_error_message(
+            reqwest::StatusCode::SERVICE_UNAVAILABLE,
+            "Loading model",
+        ));
+        assert!(
+            loading.starts_with("The engine on this computer is still loading"),
+            "{loading}"
+        );
+        assert!(
+            loading.ends_with("(The engine said 503 Service Unavailable: Loading model)"),
+            "{loading}"
+        );
+    }
+
+    #[test]
+    fn a_failed_picture_says_what_to_do() {
+        let m = explain_picture_error("Regolo returned 429 Too Many Requests: slow down", "regolo");
+        assert_eq!(
+            m,
+            "Regolo is limiting requests right now: too many in a short time for that \
+             account. Wait a minute, then press Try again. (Regolo said 429 Too Many \
+             Requests: slow down)"
+        );
+        let m = explain_picture_error("IONOS returned 401 Unauthorized: no", "ionos");
+        assert!(
+            m.starts_with("IONOS refused the key: it may be mistyped, revoked or expired. Check it in Settings → Image generation"),
+            "{m}"
+        );
+        let m = explain_picture_error(
+            "Image endpoint returned 500 Internal Server Error: x",
+            "custom",
+        );
+        assert!(
+            m.starts_with("The image endpoint had a problem on its side, such as an outage"),
+            "{m}"
+        );
+        assert!(
+            m.ends_with("(The image endpoint said 500 Internal Server Error: x)"),
+            "{m}"
+        );
+        let m = explain_picture_error("poll returned 503 Service Unavailable", "bfl");
+        assert!(m.starts_with("Black Forest Labs had a problem"), "{m}");
+        let m = explain_picture_error(
+            "Black Forest Labs returned 400 Bad Request: moderated",
+            "bfl",
+        );
+        assert!(m.contains("Reword it"), "{m}");
+        // reqwest's text names the URL; the person is told the problem.
+        let m = explain_picture_error(
+            "error sending request for url (https://api.regolo.ai/v1/images/generations)",
+            "regolo",
+        );
+        assert!(
+            m.starts_with("Could not reach Regolo: the request didn't leave this computer"),
+            "{m}"
+        );
+        assert!(
+            m.ends_with("Check your connection, then press Try again."),
+            "{m}"
+        );
+        assert!(!m.contains("https://"));
+        let m = explain_picture_error("operation timed out", "ovh");
+        assert!(m.starts_with("OVHcloud took too long"), "{m}");
+        // The app's own messages already say what to do.
+        for own in [
+            "Stopped.",
+            "No Regolo key set — add one in Settings → Image generation.",
+            "The picture engine on this computer gave no answer within 10 minutes. A smaller \
+             picture size (Settings → Image generation) is much quicker.",
+        ] {
+            assert_eq!(explain_picture_error(own, "regolo"), own);
+        }
+    }
+
+    #[test]
+    fn an_answer_cut_inside_an_artifact_is_told_from_one_cut_in_text() {
+        let open = |t: &str| open_artifact(t);
+        assert_eq!(
+            open("Here:\n\n```html Cities of Europe\n<table><tr>"),
+            Some(OpenArtifact {
+                lang: "html".into(),
+                title: "Cities of Europe".into()
+            })
+        );
+        assert_eq!(
+            open("```Python\nprint(1)"),
+            Some(OpenArtifact {
+                lang: "python".into(),
+                title: String::new()
+            })
+        );
+        // Closed, prose, or no fence at all: continued as text.
+        assert_eq!(
+            open("```html A\n<p>x</p>\n```\nAnd then the text goes"),
+            None
+        );
+        assert_eq!(open("Quoted:\n```markdown\n# A heading"), None);
+        assert_eq!(open("```\nplain"), None);
+        assert_eq!(open("A long answer with no code"), None);
+        assert_eq!(
+            open("```html A\n<p>\n```\n```svg B\n<svg>"),
+            Some(OpenArtifact {
+                lang: "svg".into(),
+                title: "B".into()
+            })
+        );
+    }
+
+    #[test]
+    fn a_part_loses_a_fence_the_model_added_anyway() {
+        assert_eq!(
+            artifact_part_text("<tr><td>1</td></tr>\n"),
+            "<tr><td>1</td></tr>\n"
+        );
+        assert_eq!(artifact_part_text("```html\n<p>x</p>\n```"), "<p>x</p>\n");
+        assert_eq!(artifact_part_text("<p>x</p>\n```\n"), "<p>x</p>\n");
+    }
+
+    #[test]
+    fn a_written_file_reaches_the_window_by_name_and_a_note_by_its_record() {
+        // The window lists what a reply saved, and removes working notes by
+        // the record's id: the shape it reads.
+        let ev = StreamEvent::FileWritten {
+            path: "periodic-spec.md".into(),
+            note: Some("ab12".into()),
+        };
+        assert_eq!(
+            serde_json::to_string(&ev).unwrap(),
+            r#"{"type":"FileWritten","data":{"path":"periodic-spec.md","note":"ab12"}}"#
+        );
+        // The model is offered the flag, and it is what records a note.
+        let src = lib_source();
+        assert!(src.contains(r#""working_note": { "type": "boolean""#));
+        let at = src
+            .find("\n            let working_note = args[\"working_note\"]")
+            .unwrap();
+        let body = &src[at..at + 9000];
+        assert!(body.contains("working_notes::record(ctx.app, root, &path, &bytes)"));
+        // Removal takes ids, never a location (no_command_takes_a_filesystem_
+        // path_from_the_interface checks the names; this, the intent).
+        assert!(src.contains(
+            "async fn remove_working_notes(\n    app: tauri::AppHandle,\n    ids: Vec<String>,\n)"
+        ));
+    }
+
+    #[tokio::test]
+    async fn answer_now_stops_only_thinking_and_only_once() {
+        // Outside a turn, nothing is pressed.
+        assert!(!glm::answer_now_due("", true));
+        let pressed = Arc::new(glm::AnswerNow::default());
+        pressed.press();
+        let seen = pressed.clone();
+        glm::ANSWER_NOW
+            .scope(seen, async {
+                // No thinking to stop (Quick answers): the press waits.
+                assert!(!glm::answer_now_due("", false));
+                // The answer is already coming: the press waits.
+                assert!(!glm::answer_now_due("<think>x</think>Paris", true));
+                assert!(!glm::answer_now_used());
+                // Thinking and nothing else: stop, once.
+                assert!(glm::answer_now_due("<think>recalling", false));
+                assert!(glm::answer_now_used());
+                assert!(!glm::answer_now_due("<think>recalling", false));
+                assert!(!glm::answer_now_due("", true));
+            })
+            .await;
+    }
+
+    #[test]
+    fn the_heartbeat_is_sent_at_most_once_a_second() {
+        let mut last = None;
+        assert!(glm::alive_due(&mut last), "the first arrival is a beat");
+        assert!(!glm::alive_due(&mut last), "a burst of chunks is one beat");
+        last = Some(std::time::Instant::now() - glm::ALIVE_EVERY);
+        assert!(glm::alive_due(&mut last), "a second later it beats again");
+    }
+
+    #[test]
+    fn a_stated_output_ceiling_is_read_and_is_not_a_long_chat() {
+        let said = r#"{"detail":"max_completion_tokens is limited to 16384"}"#;
+        assert_eq!(glm::stated_output_ceiling(said), Some(16384));
+        // Scaleway's own words for GLM-5.3, asked for 32,768 (owner's probe,
+        // 2026-12-23): the 24,576 asked for is exactly its limit.
+        let glm53 = r#"{"error":{"code":400,"message":"payload validation: max_completion_tokens is limited to 24576 for glm-5.3","type":"bad_request","param":"max_completion_tokens"}}"#;
+        assert_eq!(
+            glm::stated_output_ceiling(glm53),
+            Some(GLM_53_OUTPUT_TOKENS)
+        );
+        assert_eq!(
+            glm::stated_output_ceiling("max_tokens is limited to 24576 for this model"),
+            Some(24576)
+        );
+        assert_eq!(
+            glm::stated_output_ceiling("context is limited to 16384"),
+            None
+        );
+        assert_eq!(
+            glm::stated_output_ceiling("max_tokens is limited to 12"),
+            None
+        );
+        // Until now this was read as "the conversation is too long".
+        let m = completion_error_message(reqwest::StatusCode::BAD_REQUEST, said);
+        assert_ne!(m, glm::CONTEXT_LIMIT_MSG);
+        // GLM-5.3 asks for Scaleway's listed 24k; everything else the 16k
+        // every model takes, and a model on this computer too.
+        assert_eq!(full_output("glm-5.3", false), GLM_53_OUTPUT_TOKENS);
+        assert_eq!(full_output("glm-5.3", true), SAFE_OUTPUT_TOKENS);
+        assert_eq!(full_output(VISION_MODEL, false), SAFE_OUTPUT_TOKENS);
+        assert_eq!(full_output("glm-5.2", false), SAFE_OUTPUT_TOKENS);
+    }
+
+    #[test]
+    fn a_reply_with_no_answer_says_how_to_get_one() {
+        for asked_again in [false, true] {
+            let m = thought_out_message(asked_again);
+            assert!(m.contains("while thinking"), "{m}");
+            assert!(m.contains("ask for less in one message"), "{m}");
+            assert!(m.contains("split the request into parts"), "{m}");
+            assert_eq!(m.contains("even when asked again"), asked_again, "{m}");
+        }
+        assert!(EMPTY_REPLY_MSG.contains("Press Try again"));
+        assert!(RUNAWAY_MSG.contains("Press Try again"));
+        // The interface finds the note by these words (`ENDINGS` in text.js).
+        assert!(CUT_OFF_NOTE.starts_with("\n\n_(Answer cut off at the length limit"));
+        assert!(CUT_OFF_NOTE.contains("Press Continue"));
+        assert_eq!(upper_first("the image endpoint"), "The image endpoint");
     }
 
     #[test]
@@ -20711,7 +22029,9 @@ mod tests {
             .expect(1)
             .mount(&server)
             .await;
-        let before = usage::summary();
+        // `#[tokio::test]` runs the chat on this thread, so what it booked is
+        // here; the ledger itself is shared with tests running beside this.
+        usage::BOOKED_HERE.with(|b| b.borrow_mut().clear());
         let (ch, events) = capture_channel();
         run_chat(
             app.handle().clone(),
@@ -20736,11 +22056,10 @@ mod tests {
         );
         assert!(!all.contains("\"Usage\""), "tokens shown as billed: {all}");
         assert!(!all.contains("reasoning_effort"));
-        let after = usage::summary();
-        assert_eq!(
-            serde_json::to_value(&before).unwrap(),
-            serde_json::to_value(&after).unwrap(),
-            "a local reply was booked in Usage"
+        let booked = usage::BOOKED_HERE.with(|b| b.borrow().clone());
+        assert!(
+            booked.is_empty(),
+            "a local reply was booked in Usage: {booked:?}"
         );
         server.verify().await;
         server.reset().await;
@@ -21668,7 +22987,7 @@ mod tests {
             result.unwrap();
             let all = events.join("\n");
             assert!(
-                all.contains("stuck repeating itself"),
+                all.contains("stuck repeating the same text"),
                 "no runaway error: {all}"
             );
             assert!(all.contains("\"Done\""), "no Done: {all}");
@@ -21970,6 +23289,414 @@ mod tests {
                 !all.contains("cut off at the length limit"),
                 "a complete reply must not be labelled truncated: {all}"
             );
+            server.verify().await;
+        }
+
+        // --- Scenario 10b: a reply that thought until the limit is asked again ---
+        // Found by the owner on 1.10.9: GLM-5.3 spent the whole 16k reply on
+        // thinking, twice, and the person was told only to try again, which
+        // does the same. Asked again with thinking off, it answers.
+        for tools in [false, true] {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains("\"reasoning_effort\":\"none\""))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[serde_json::json!({ "choices": [{
+                        "delta": { "content": "Here it is, written straight away." },
+                        "finish_reason": "stop"
+                    }] })]),
+                    "text/event-stream",
+                ))
+                .with_priority(1)
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[
+                        serde_json::json!({ "choices": [{ "delta": {
+                            "content": "<think>planning sixty rows of cities"
+                        } }] }),
+                        serde_json::json!({ "choices": [{ "delta": {}, "finish_reason": "length" }] }),
+                    ]),
+                    "text/event-stream",
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+
+            let workspace = std::env::temp_dir().join("sovatela-test-thought-out");
+            std::fs::create_dir_all(&workspace).unwrap();
+            let settings = AppSettings {
+                save_history: false,
+                workspace_dir: if tools {
+                    workspace.to_string_lossy().into_owned()
+                } else {
+                    String::new()
+                },
+                ..Default::default()
+            };
+            let (result, events) = run_against_forced(
+                &app,
+                settings,
+                vec![user("a big table")],
+                false,
+                false,
+                false,
+            )
+            .await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("answer straight away"), "tools {tools}: {all}");
+            // The heartbeat: thinking shows nothing, so this is the only
+            // sign in the window that the reply is still coming.
+            assert!(
+                all.contains("\"Alive\""),
+                "tools {tools}: no heartbeat: {all}"
+            );
+            // The open reasoning block is closed, or the answer after it
+            // would be written and never shown.
+            assert!(all.contains("</think>"), "tools {tools}: {all}");
+            assert!(
+                all.contains("Here it is, written straight away."),
+                "tools {tools}: {all}"
+            );
+            assert!(all.contains("Quick"), "tools {tools}: not marked: {all}");
+            assert!(!all.contains("\"Error\""), "tools {tools}: {all}");
+            let sent = server.received_requests().await.unwrap();
+            let again = String::from_utf8_lossy(&sent.last().unwrap().body).into_owned();
+            assert!(again.contains("\"max_tokens\":24576"), "{again}");
+            assert!(!again.contains("\"tools\""), "{again}");
+            server.verify().await;
+            let _ = std::fs::remove_dir_all(&workspace);
+        }
+
+        // --- Scenario 10h: "Answer now" stops the thinking and asks again ---
+        // Pressed before the first chunk, the way a press mid-think lands
+        // between two. Thinking that would have ended with no answer (not at
+        // the limit) is stopped instead, and the answer asked for straight
+        // away, with and without the tool loop.
+        for tools in [false, true] {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains("\"reasoning_effort\":\"none\""))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[serde_json::json!({ "choices": [{
+                        "delta": { "content": "The answer, without more thinking." },
+                        "finish_reason": "stop"
+                    }] })]),
+                    "text/event-stream",
+                ))
+                .with_priority(1)
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[
+                        serde_json::json!({ "choices": [{ "delta": {
+                            "reasoning_content": "recalling the population of every city"
+                        } }] }),
+                        serde_json::json!({ "choices": [{ "delta": {}, "finish_reason": "stop" }] }),
+                    ]),
+                    "text/event-stream",
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+            let workspace = std::env::temp_dir().join("sovatela-test-answer-now");
+            std::fs::create_dir_all(&workspace).unwrap();
+            let settings = AppSettings {
+                save_history: false,
+                workspace_dir: if tools {
+                    workspace.to_string_lossy().into_owned()
+                } else {
+                    String::new()
+                },
+                ..Default::default()
+            };
+            let pressed = Arc::new(glm::AnswerNow::default());
+            pressed.press();
+            let (result, events) = glm::ANSWER_NOW
+                .scope(
+                    pressed,
+                    run_against_forced(
+                        &app,
+                        settings,
+                        vec![user("a big table")],
+                        false,
+                        false,
+                        false,
+                    ),
+                )
+                .await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("Thinking stopped"), "tools {tools}: {all}");
+            assert!(
+                !all.contains("used its whole reply"),
+                "tools {tools}: {all}"
+            );
+            assert!(
+                all.contains("The answer, without more thinking."),
+                "tools {tools}: {all}"
+            );
+            assert!(all.contains("Quick"), "tools {tools}: not marked: {all}");
+            assert!(!all.contains("\"Error\""), "tools {tools}: {all}");
+            server.verify().await;
+            let _ = std::fs::remove_dir_all(&workspace);
+        }
+
+        // --- Scenario 10c: and when that comes back empty too, it says what to do ---
+        {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[
+                        serde_json::json!({ "choices": [{ "delta": {
+                            "content": "<think>still planning"
+                        } }] }),
+                        serde_json::json!({ "choices": [{ "delta": {}, "finish_reason": "length" }] }),
+                    ]),
+                    "text/event-stream",
+                ))
+                .expect(2)
+                .mount(&server)
+                .await;
+            let plain = AppSettings {
+                save_history: false,
+                ..Default::default()
+            };
+            let (result, events) =
+                run_against_forced(&app, plain, vec![user("everything")], false, false, false)
+                    .await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("even when asked again"), "{all}");
+            assert!(all.contains("ask for less in one message"), "{all}");
+            assert!(all.contains("\"Done\""), "no Done: {all}");
+            server.verify().await;
+        }
+
+        // --- Scenario 10d: a reply that ended with nothing, not at the limit ---
+        {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[serde_json::json!({ "choices": [{
+                        "delta": { "content": "<think>hm</think>" },
+                        "finish_reason": "stop"
+                    }] })]),
+                    "text/event-stream",
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+            let plain = AppSettings {
+                save_history: false,
+                ..Default::default()
+            };
+            let (result, events) =
+                run_against_forced(&app, plain, vec![user("hi")], false, false, false).await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("finished without writing an answer"), "{all}");
+            assert!(all.contains("Press Try again"), "{all}");
+            server.verify().await;
+        }
+
+        // --- Scenario 10e: an answer cut off in text is continued by itself ---
+        {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains("Continue it exactly where it stopped"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[serde_json::json!({ "choices": [{
+                        "delta": { "content": "ond half." },
+                        "finish_reason": "stop"
+                    }] })]),
+                    "text/event-stream",
+                ))
+                .with_priority(1)
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[
+                        serde_json::json!({ "choices": [{ "delta": { "content": "The first half, the sec" } }] }),
+                        serde_json::json!({ "choices": [{ "delta": {}, "finish_reason": "length" }] }),
+                    ]),
+                    "text/event-stream",
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+            let plain = AppSettings {
+                save_history: false,
+                ..Default::default()
+            };
+            let (result, events) =
+                run_against_forced(&app, plain, vec![user("a long essay")], false, false, false)
+                    .await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("continuing it"), "{all}");
+            assert!(all.contains("ond half."), "{all}");
+            assert!(!all.contains("cut off at the length limit"), "{all}");
+            let sent = server.received_requests().await.unwrap();
+            let again = String::from_utf8_lossy(&sent.last().unwrap().body).into_owned();
+            // What was written goes back as the model's own words, and the
+            // continuation is not thought about again.
+            assert!(again.contains("The first half, the sec"), "{again}");
+            // The place to carry on from is quoted beside the instruction.
+            assert!(
+                again.contains("right after this:\\n\\n«The first half, the sec»"),
+                "{again}"
+            );
+            assert!(again.contains("\"reasoning_effort\":\"none\""), "{again}");
+            server.verify().await;
+        }
+
+        // --- Scenario 10f: an artifact cut off is written again in parts ---
+        {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            let part = |content: &str, last: bool| {
+                sse_body(&[
+                    serde_json::json!({ "choices": [{ "delta": { "tool_calls": [{
+                    "index": 0, "id": "p", "type": "function",
+                    "function": {
+                        "name": ARTIFACT_PART_TOOL,
+                        "arguments": serde_json::json!({ "content": content, "last": last }).to_string()
+                    }
+                }] }, "finish_reason": "tool_calls" }] }),
+                ])
+            };
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains("Part 1 kept"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    part("<tr><td>Paris</td></tr>\n</table>", true),
+                    "text/event-stream",
+                ))
+                .with_priority(1)
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains(ARTIFACT_PART_TOOL))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    part("```html\n<table>\n<tr><td>Berlin</td></tr>\n", false),
+                    "text/event-stream",
+                ))
+                .with_priority(2)
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[
+                        serde_json::json!({ "choices": [{ "delta": {
+                            "content": "Here it is:\n\n```html Cities\n<table>\n<tr><td>Ber"
+                        } }] }),
+                        serde_json::json!({ "choices": [{ "delta": {}, "finish_reason": "length" }] }),
+                    ]),
+                    "text/event-stream",
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+            let plain = AppSettings {
+                save_history: false,
+                ..Default::default()
+            };
+            let (result, events) =
+                run_against_forced(&app, plain, vec![user("a big table")], false, false, false)
+                    .await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("writing it in parts"), "{all}");
+            assert!(all.contains("DropOpenArtifact"), "{all}");
+            assert!(
+                all.contains(
+                    "```html Cities\\n<table>\\n<tr><td>Berlin</td></tr>\\n<tr><td>Paris</td></tr>\\n</table>\\n```"
+                ),
+                "the parts were not joined into one artifact: {all}"
+            );
+            let sent = server.received_requests().await.unwrap();
+            let first_part = String::from_utf8_lossy(&sent[1].body).into_owned();
+            assert!(first_part.contains("\"tool_choice\""), "{first_part}");
+            assert!(
+                first_part.contains("\"reasoning_effort\":\"none\""),
+                "a part must not spend its reply thinking: {first_part}"
+            );
+            assert!(
+                first_part.contains("cut off at the length limit inside the html artifact"),
+                "{first_part}"
+            );
+            server.verify().await;
+        }
+
+        // --- Scenario 10g: a refusal for asking too much output is asked again within it ---
+        {
+            let server = MockServer::start().await;
+            std::env::set_var("GLM_CHAT_ENDPOINT", server.uri());
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains(format!(
+                    "\"max_tokens\":{GLM_53_OUTPUT_TOKENS}"
+                )))
+                .respond_with(
+                    ResponseTemplate::new(400).set_body_string(
+                        r#"{"detail":"max_completion_tokens is limited to 16384"}"#,
+                    ),
+                )
+                .with_priority(1)
+                .expect(1)
+                .mount(&server)
+                .await;
+            Mock::given(method("POST"))
+                .and(path("/chat/completions"))
+                .and(body_string_contains("\"max_tokens\":16384"))
+                .respond_with(ResponseTemplate::new(200).set_body_raw(
+                    sse_body(&[serde_json::json!({ "choices": [{
+                        "delta": { "content": "Answered within the limit." },
+                        "finish_reason": "stop"
+                    }] })]),
+                    "text/event-stream",
+                ))
+                .expect(1)
+                .mount(&server)
+                .await;
+            let plain = AppSettings {
+                save_history: false,
+                ..Default::default()
+            };
+            let (result, events) =
+                run_against_forced(&app, plain, vec![user("hi")], false, false, false).await;
+            result.unwrap();
+            let all = events.join("\n");
+            assert!(all.contains("Answered within the limit."), "{all}");
+            assert!(!all.contains("\"Error\""), "{all}");
+            // Learned: the next answer asks within it from the start.
+            assert_eq!(full_output(MODEL, false), 16384);
+            STATED_CEILINGS.lock().unwrap().clear();
             server.verify().await;
         }
 
@@ -22712,6 +24439,7 @@ pub fn run() {
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .manage(Cancellations::default())
+        .manage(AnswerNows::default())
         .manage(StagedArtifacts::default())
         // Serves the artifact frame. Registered rather than using `srcdoc`
         // because a `srcdoc` document inherits the window's CSP and a fetched
@@ -22811,6 +24539,7 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             cancel_request,
+            answer_now,
             stage_artifact,
             save_api_key,
             make_models_only_key,
@@ -22839,6 +24568,7 @@ pub fn run() {
             set_memory_settings,
             get_workspace_dir,
             workspace_problem,
+            remove_working_notes,
             choose_workspace_dir,
             clear_workspace_dir,
             reveal_workspace_dir,

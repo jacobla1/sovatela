@@ -19,9 +19,21 @@ be distributed.
 > read by the recogniser built into macOS and Windows, which redistributes
 > nothing. No model weights ship with this application.
 
-**npm graph — 151 packages:** MIT (130), Apache-2.0 (5), ISC (4),
-Apache-2.0/MIT dual (5), BSD-2/3-Clause (4), MIT-0 (1), OFL-1.1 (1, the Inter
-font), MPL-2.0-OR-Apache-2.0 (1, DOMPurify — taken under Apache-2.0).
+**Downloaded at your request, not bundled** (from 1.11.0). If you choose *A
+model Sovatela runs* under Settings → Chat model, Sovatela downloads
+llama.cpp's `llama-server` (MIT, from the llama.cpp project's GitHub
+releases) and the model you pick from Hugging Face: Ministral 3 3B (Mistral
+AI), Qwen3-VL 4B or Qwen3 1.7B, 4B or 8B (Qwen), all Apache 2.0. They come
+from their publishers under their own licences and are kept in this app's
+data folder or one you choose; Sovatela does not redistribute them. On Linux,
+scanned PDFs are read by the system's Tesseract (Apache 2.0) where you have
+installed it; Sovatela runs it and does not ship it.
+
+**npm graph — 134 packages:** MIT (111), Apache-2.0 (5), ISC (3),
+Apache-2.0/MIT dual (5), BSD-2/3-Clause (4), MIT-0 (2), OFL-1.1 (1, the Inter
+font), MPL-2.0-OR-Apache-2.0 (1, DOMPurify — taken under Apache-2.0), CC0-1.0
+(1, `mdn-data`) and BlueOak-1.0.0 (1, `lru-cache`), both permissive and both
+reached only through `jsdom`, which the tests use.
 
 **Cargo graph — 623 crates:** overwhelmingly `MIT OR Apache-2.0`. Notable:
 - **`flatbuffers`** was the only Apache-2.0-only crate; it arrived with the

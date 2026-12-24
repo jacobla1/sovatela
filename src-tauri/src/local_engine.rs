@@ -875,8 +875,9 @@ fn stop_left_behind(scratch: &Path, engine: &Path) {
         }
         std::thread::sleep(Duration::from_millis(500));
     }
+    // Windows does not offer the engine, so there is nothing to stop.
     #[cfg(not(unix))]
-    let _ = engine;
+    let _ = (engine, pid);
     let _ = std::fs::remove_file(pid_file);
 }
 
@@ -900,7 +901,7 @@ fn process_path(pid: i32) -> Option<PathBuf> {
     std::fs::read_link(format!("/proc/{pid}/exe")).ok()
 }
 
-#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+#[cfg(all(unix, not(any(target_os = "macos", target_os = "linux"))))]
 fn process_path(_pid: i32) -> Option<PathBuf> {
     None
 }

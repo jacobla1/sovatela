@@ -167,10 +167,12 @@ jobs:
           fi
 
           if [ "${{ matrix.platform }}" = "ubuntu-22.04" ]; then
-            # Linux has no system recogniser and is not expected to grow one.
-            # What it must do is say so, rather than report an empty document.
+            # Linux has no recogniser of its own. Sovatela uses Tesseract where
+            # it is installed (#140), and this runner does not have it. What it
+            # must do then is say so and how to install it, rather than report
+            # an empty document.
             [ "$code" -eq 33 ] || { echo "::error::Linux returned text it cannot read"; exit 1; }
-            grep -qi "recogniser built into the operating system" helper-out.txt \
+            grep -q "tesseract-ocr" helper-out.txt \
               || { echo "::error::Linux did not explain why it cannot read a scan"; exit 1; }
             echo "Linux refused, and said why."
             exit 0

@@ -874,11 +874,14 @@ mod tests {
         let mut found: Vec<String> = walked
             .found
             .iter()
+            // By component, so Windows' separator gives the same names.
             .map(|p| {
                 p.strip_prefix(&root)
                     .unwrap()
-                    .to_string_lossy()
-                    .into_owned()
+                    .components()
+                    .map(|c| c.as_os_str().to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+                    .join("/")
             })
             .collect();
         found.sort();

@@ -139,19 +139,88 @@ function splitInfo(raw) {
 const ENDINGS = ["\n\n⚠️ ", "\n\n_(Answer cut off", "\n\n⏹ "];
 
 // A pending artifact whose reply is over will never be finished: the source
-// without the app's closing line, and that line as the reason. Shown as text,
-// never run. The iPhone and iPad app does the same (ArtifactCard.unfinished).
+// without the app's closing line, and the reason, which says how to get the
+// finished thing. Shown as text, never run. The iPhone and iPad app does the
+// same (ArtifactCard.unfinished).
+//
+// The reason used to be the closing line as it was ("Answer cut off at the
+// length limit — ask me to continue."), and continuing half an artifact in a
+// new message does not make it run. Each reason now names the button that
+// gets a whole one (owner, 2026-12-23).
+export const UNFINISHED_CUT =
+  "The reply reached its length limit before this was finished: the model's thinking and its writing share one limit, and this needed more. Write it shorter asks for all of it again, written to fit in one reply.";
+export const UNFINISHED_ENDED =
+  "The reply ended before this was finished: it was stopped, or ended early. Try again has it written again; if it stops short again, ask for a smaller version.";
+export const UNFINISHED_STOPPED = "Stopped before this was finished. Try again has it written again.";
+
 export function unfinishedArtifact(code) {
   let at = -1;
   for (const e of ENDINGS) at = Math.max(at, code.lastIndexOf(e));
-  if (at < 0) return { code, why: "The reply ended before this was finished." };
-  const why = code
-    .slice(at)
-    .trim()
-    .replace(/^⚠️\s*/u, "")
-    .replace(/^⏹\s*/u, "")
-    .replace(/^_\(([\s\S]*)\)_$/, "$1");
+  if (at < 0) return { code, why: UNFINISHED_ENDED };
+  const ending = code.slice(at).trim();
+  let why;
+  if (ending.startsWith("_(Answer cut off")) why = UNFINISHED_CUT;
+  else if (ending.startsWith("⏹")) why = UNFINISHED_STOPPED;
+  else why = ending.replace(/^⚠️\s*/u, "");
   return { code: code.slice(0, at), why };
+}
+
+// How a finished reply fell short, for the button that gets the rest:
+// "artifact" when it ends inside an artifact that reached the length limit
+// (asked for again, written to fit); "cut" when an answer reached the length
+// limit or its connection dropped mid-reply with something already shown
+// (continued from where it stopped); null otherwise, a stop included, which
+// Try again already covers.
+export function shortfall(text) {
+  if (!text) return null;
+  const parts = parseParts(text);
+  const last = parts[parts.length - 1];
+  const cut = /\n\n_\(Answer cut off at the length limit/.test(text);
+  if (last?.type === "artifact" && last.pending) {
+    return cut ? "artifact" : null;
+  }
+  if (cut) return "cut";
+  const dropped = text.lastIndexOf("\n\n⚠️ ");
+  if (dropped > 0 && /dropped mid-reply|stopped responding mid-reply/.test(text.slice(dropped))) {
+    return cleanText(text.slice(0, dropped)).trim() ? "cut" : null;
+  }
+  return null;
+}
+
+// The reply without the artifact it ends inside, when there is one: the
+// backend is writing that artifact again in parts (`write_artifact_in_parts`)
+// and the half that was streamed is replaced by the whole one.
+export function dropOpenArtifact(text) {
+  const clean = cleanText(text || "");
+  const fences = [...clean.matchAll(/^[ \t]*```/gm)];
+  if (fences.length % 2 === 0) return clean;
+  return clean.slice(0, fences[fences.length - 1].index).trimEnd();
+}
+
+// What those buttons send, as the person's next message: visible in the chat,
+// so it is plain what was asked.
+export const CONTINUE_PROMPT =
+  "Your last reply was cut off. Continue exactly where it stopped, without repeating anything already written.";
+export const REWRITE_PROMPT =
+  "Your last reply reached its length limit before the artifact was finished. Write the whole artifact again from the start, more compactly so it fits in one reply: shorter code, plain styling, no comments, and data trimmed if it must be. Start writing it straight away.";
+
+/**
+ * The request "Ask to fix it" puts in the message box when an artifact stops
+ * with an error. Put there, not sent: the error is the page's own text, and
+ * the page was written by the model, so the person reads what goes back
+ * before it does. One line, capped.
+ */
+export function fixPrompt(title, error) {
+  const message = String(error?.message ?? "")
+    .replace(/\s+/g, " ")
+    .slice(0, 300)
+    .trim();
+  const where = error?.line ? ` at line ${error.line}` : "";
+  const name = title ? ` "${String(title).replace(/\s+/g, " ").slice(0, 120)}"` : "";
+  return (
+    `The artifact${name} stops with this error when it runs${where}: ${message}. ` +
+    `Find the cause, fix it, and write the whole corrected artifact again.`
+  );
 }
 
 export function parseParts(text) {

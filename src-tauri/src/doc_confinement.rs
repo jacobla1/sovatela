@@ -466,11 +466,15 @@ pub(crate) mod linux_policy {
         pub socket: u32,
         pub io_uring_setup: u32,
     }
+    // Each is used only where Sovatela is built for that processor (and by
+    // the tests); the other would otherwise be dead code there.
+    #[cfg_attr(not(target_arch = "x86_64"), allow(dead_code))]
     pub const X86_64: Arch = Arch {
         audit: 0xC000_003E,
         socket: 41,
         io_uring_setup: 425,
     };
+    #[cfg_attr(not(target_arch = "aarch64"), allow(dead_code))]
     pub const AARCH64: Arch = Arch {
         audit: 0xC000_00B7,
         socket: 198,
@@ -833,7 +837,7 @@ mod linux {
             let text = String::from_utf8_lossy(&out.stdout);
             let line = text
                 .lines()
-                .find(|l| l.starts_with("PROBE "))
+                .find_map(|l| l.find("PROBE ").map(|at| &l[at..]))
                 .unwrap_or_else(|| panic!("no probe line: {text}"));
             assert_eq!(
                 line,
@@ -887,7 +891,7 @@ mod linux {
             let text = String::from_utf8_lossy(&out.stdout);
             let line = text
                 .lines()
-                .find(|l| l.starts_with("PROBE "))
+                .find_map(|l| l.find("PROBE ").map(|at| &l[at..]))
                 .unwrap_or_else(|| panic!("no probe line: {text}"));
             assert_eq!(
                 line,

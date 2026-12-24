@@ -1813,6 +1813,52 @@ button.mini.primary:disabled {
   font-style: italic;
 }
 
+/* The heartbeat under a reply still coming (beat.js): the dot pulses while
+   anything arrives from the model and stops when nothing does. */
+.msg-beat {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+.msg-beat.quiet {
+  color: var(--text);
+}
+.beat-dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.6;
+  align-self: center;
+}
+.beat-dot.working {
+  background: var(--accent);
+  opacity: 1;
+  animation: run-pulse 1s ease-in-out infinite;
+}
+
+/* Files a reply wrote to the workspace folder, named under it. */
+.msg-files {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 6px;
+  margin-top: 8px;
+  font-size: var(--fs-xs);
+  color: var(--muted);
+}
+.msg-file.removed code {
+  text-decoration: line-through;
+}
+.msg-files-said {
+  flex-basis: 100%;
+}
+
 /* Agent step timeline: the trail of tool actions for a research reply. */
 .agent-steps,
 .agent-steps-done {

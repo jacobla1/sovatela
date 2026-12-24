@@ -1,6 +1,6 @@
 # Technical and security specification
 
-Sovatela v1.10.9 · Companion to Product spec ·
+Sovatela v1.11.0 · Companion to Product spec ·
 UX spec · [Security policy](../SECURITY.md)
 
 Fuller engineering rationale is kept internally in `ENGINEERING_NOTES.md`, which
@@ -154,7 +154,7 @@ last does not hold:** a `<link rel="preconnect">` makes WebKit look up and
 connect to a host the artifact names, which the CSP does not cover (found by
 the 1.10.6 review; see SECURITY.md, Generated code). From 1.10.7 a content
 rule list on the macOS window refuses every network address, preconnects
-included (`src-tauri/src/artifact_net.rs`). From the release after 1.10.9
+included (`src-tauri/src/artifact_net.rs`). From 1.11.0
 Linux gets the same list through WebKitGTK's content filters, and Windows
 starts WebView2 with every connection sent to an unresolvable proxy and
 every name lookup but `*.localhost` refused (`windows_args`, applied by
@@ -245,8 +245,8 @@ it cannot reach the network or the user's files outside a per-extraction
 scratch directory, and a document is refused, never read unconfined, if the
 sandbox cannot be entered. Both sandboxes leave the child some system
 services, and neither isolates one document from the next; `SECURITY.md`
-states the limits. Linux has resource limits only up to 1.10.9; from the
-release after it the child confines itself with Landlock (every filesystem
+states the limits. Linux has resource limits only before 1.11.0; from
+1.11.0 the child confines itself with Landlock (every filesystem
 right refused, TCP where the kernel can) and a seccomp filter refusing
 `socket` and `io_uring_setup`, after closing inherited descriptors and setting
 `no_new_privs` (`src-tauri/src/doc_confinement.rs`), and refuses the document
@@ -350,7 +350,7 @@ need compositing: it is one image on an otherwise empty page. The cost is that
 CCITT fax and JBIG2 compression are not read; each is refused by name.
 
 The recogniser is the system's or there is none: Vision on macOS,
-`Windows.Media.Ocr` on Windows, and on Linux, from the release after 1.10.9,
+`Windows.Media.Ocr` on Windows, and on Linux, from 1.11.0,
 the system's own Tesseract (`/usr/bin/tesseract`) where it is installed —
 started from inside the document helper's Landlock confinement, which for a
 PDF also allows it to be read and run (`ocr::tesseract`, SECURITY.md) — and
@@ -550,7 +550,7 @@ The tests are `chat_on_this_computer_*` in `src-tauri/src/lib.rs`.
 
 The third choice, `chat_provider = "builtin"`, is the engine Sovatela runs
 itself (`src-tauri/src/local_engine.rs`; Macs with Apple silicon, and from
-the release after 1.10.9 x86-64 Linux whose Landlock is version 4 or later,
+1.11.0 x86-64 Linux whose Landlock is version 4 or later,
 i.e. kernel 6.7+, confined by `src-tauri/src/engine_landlock.rs`: a Landlock
 ruleset and a seccomp filter built in the parent and applied in `pre_exec`;
 not yet run on Linux). It has no

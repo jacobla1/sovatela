@@ -227,11 +227,21 @@ fn civil_from_days(z: i64) -> (i64, u32, u32) {
     (y + if m <= 2 { 1 } else { 0 }, m, d)
 }
 
+#[cfg(test)]
+thread_local! {
+    /// The models `record_ai` booked from this thread. A test compares this
+    /// rather than the ledger, which tests running beside it also book into.
+    pub static BOOKED_HERE: std::cell::RefCell<Vec<String>> =
+        const { std::cell::RefCell::new(Vec::new()) };
+}
+
 /// Record one chat completion's token usage, costed at current prices.
 pub fn record_ai(model: &str, input_tokens: u64, output_tokens: u64) {
     if input_tokens == 0 && output_tokens == 0 {
         return;
     }
+    #[cfg(test)]
+    BOOKED_HERE.with(|b| b.borrow_mut().push(model.to_string()));
     let cost = pricing::active().ai_cost(model, input_tokens, output_tokens);
     with_ledger(|l| {
         let m = l.months.entry(current_month()).or_default();

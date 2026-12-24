@@ -4,8 +4,20 @@
   import { MODEL_NAME } from "./model.js";
   import { invoke, Channel } from "@tauri-apps/api/core";
   import { listen } from "@tauri-apps/api/event";
-    import { cleanText, hasVisibleText, parseParts, renderMd, stepsOf, unfinishedArtifact } from "./text.js";
+    import {
+    cleanText,
+    CONTINUE_PROMPT,
+    dropOpenArtifact,
+    hasVisibleText,
+    parseParts,
+    renderMd,
+    REWRITE_PROMPT,
+    shortfall,
+    stepsOf,
+    unfinishedArtifact,
+  } from "./text.js";
   import Artifact from "./Artifact.svelte";
+  import { beatState, isThinking, quietAnnouncement, TELL_AFTER } from "./beat.js";
   import Icon from "./Icon.svelte";
   import History from "./History.svelte";
   import Splitter from "./Splitter.svelte";
@@ -296,6 +308,24 @@
     }
   }
   refreshProjects();
+
+  // The heartbeat under a reply that is still coming (beat.js): per running
+  // chat, when it began, when anything last arrived, and whether the long
+  // silence has been said aloud yet. Not stored on the message, which is saved.
+  let beats = $state({});
+  let beatNow = $state(Date.now());
+  $effect(() => {
+    if (!Object.keys(runningIds).length) return;
+    const timer = setInterval(() => {
+      beatNow = Date.now();
+      const b = beats[conversationId];
+      if (b?.stream && !b.told && beatNow - b.last >= TELL_AFTER) {
+        b.told = true;
+        announce(quietAnnouncement(beatNow - b.last));
+      }
+    }, 1000);
+    return () => clearInterval(timer);
+  });
 
   // Sync (src-tauri/src/sync/engine.rs) holds back a newer version of a chat
   // this window holds in memory: the one on screen, and any still answering.
@@ -1103,9 +1133,38 @@
     return { role: "user", content: parts };
   }
 
-  function startRun(cid, msgs, requestId) {
+  function answerNow() {
+    const requestId = runningIds[conversationId];
+    const b = beats[conversationId];
+    if (!requestId || !b) return;
+    b.hurried = true;
+    invoke("answer_now", { requestId }).catch(() => {});
+  }
+
+  // A reply's working notes, removed by the ids of the records the backend
+  // kept when it wrote them (working_notes.rs); it confirms them by name.
+  async function removeNotes(m) {
+    const ids = (m.files || []).filter((f) => f.note && !f.removed).map((f) => f.note);
+    if (!ids.length) return;
+    try {
+      const done = await invoke("remove_working_notes", { ids });
+      const gone = new Set(done.removed);
+      m.files = m.files.map((f) => (f.note && gone.has(f.note) ? { ...f, removed: true } : f));
+      m.filesSaid = done.said;
+      if (done.said) announce(done.said);
+      persist();
+    } catch (e) {
+      m.filesSaid = `Could not remove the working notes: ${e}`;
+      announce(m.filesSaid);
+    }
+  }
+
+  function startRun(cid, msgs, requestId, stream = false) {
     runningIds = { ...runningIds, [cid]: requestId };
     liveMessages.set(cid, msgs);
+    const at = Date.now();
+    beats[cid] = { started: at, last: at, stream, told: false };
+    beatNow = at;
   }
 
   function endRun(cid, requestId) {
@@ -1114,6 +1173,7 @@
     const { [cid]: _drop, ...rest } = runningIds;
     runningIds = rest;
     liveMessages.delete(cid);
+    delete beats[cid];
     // Finished while the user was looking elsewhere → flag for the sidebar.
     if (cid !== conversationId) doneIds = { ...doneIds, [cid]: true };
   }
@@ -1377,7 +1437,7 @@
     });
     msgs.push({ role: "assistant", text: "", status: "", steps: [] });
     const reply = msgs[msgs.length - 1];
-    startRun(cid, msgs, requestId);
+    startRun(cid, msgs, requestId, true);
     persist(cid, msgs, pid); // list the chat now so its spinner shows in the sidebar
     scrollToBottom(true);
 
@@ -1484,7 +1544,15 @@
         `so an existing report works as it is. ` +
         `On any ` +
         `code block's opening fence, add a short title after the language ` +
-        `(e.g. \`\`\`html Bar chart) to label the artifact. You cannot generate ` +
+        `(e.g. \`\`\`html Bar chart) to label the artifact. ` +
+        // GLM-5.3 thinks before it writes, out of the same length limit as the
+        // answer, and on a large artifact it drafted the whole page in its
+        // thinking and ran out before writing any of it (owner, 2026-12-23).
+        `Your thinking and your answer share one length limit per reply. ` +
+        `Before a long answer or a large artifact, plan briefly and start ` +
+        `writing: don't draft the answer in your thinking. Write artifacts ` +
+        `compactly: no comments, plain styling, and data inline in a compact ` +
+        `form. You cannot generate ` +
         `photographic images yourself — this app has a separate image-generation ` +
         `mode; if asked for one, tell the user to turn on the 🎨 button below ` +
         `the message box and send the prompt there.`,
@@ -1520,6 +1588,14 @@
     const channel = new Channel();
     channel.onmessage = (msg) => {
       const onScreen = cid === conversationId;
+      // Every event is a sign of life, the app's own steps included; `Alive`
+      // is the one that comes while nothing else does.
+      const b = beats[cid];
+      if (b && runningIds[cid] === requestId) {
+        b.last = Date.now();
+        b.told = false;
+      }
+      if (msg.type === "Alive") return;
       if (msg.type === "Accepted") {
         accepted = true;
         return;
@@ -1554,6 +1630,13 @@
         // A research turn makes several requests; sum their token counts so the
         // cost of the whole turn is visible.
         reply.tokens = (reply.tokens || 0) + msg.data;
+      } else if (msg.type === "FileWritten") {
+        // Named under the reply (filesNote), so what was saved is not only in
+        // the collapsed step list. Written again: the newer record wins.
+        const { path, note } = msg.data;
+        reply.files = [...(reply.files || []).filter((f) => f.path !== path), { path, note: note || null }];
+      } else if (msg.type === "DropOpenArtifact") {
+        reply.text = dropOpenArtifact(reply.text);
       } else if (msg.type === "Error") {
         // Bake out hidden markup first — text appended after an unclosed
         // <think>/<tool_call> would be invisible, swallowing the error.
@@ -1804,6 +1887,35 @@
     await resendFrom(ai - 1, messages[ai - 1]?.text || "");
   }
 
+  // Gets the rest of a reply that fell short (`shortfall` in text.js): an
+  // answer cut off is continued, an artifact cut off is asked for again,
+  // written to fit. Sent as the person's next message, so what was asked is
+  // in the chat, and always as chat with the turn's own search and Quick
+  // choice, never forced and never as a picture. Whatever is in the composer
+  // stays there: `send` takes the composer before its first await, and it is
+  // put back straight after.
+  // "Ask to fix it" on an artifact that stopped with an error: the request
+  // goes in the message box for the person to read and send, not straight
+  // off (fixPrompt says why). A draft already there is kept, above it.
+  function askToFix(text) {
+    input = input.trim() ? `${input.trimEnd()}\n\n${text}` : text;
+    inputEl?.focus();
+  }
+
+  function continueShort(kind) {
+    if (sending) return;
+    const before = provenanceOf(messages.length - 2);
+    const replay = { ...(before.mode === "chat" ? before : PLAIN_CHAT), mode: "chat", force: false };
+    const draft = input;
+    const held = pending;
+    input = kind === "artifact" ? REWRITE_PROMPT : CONTINUE_PROMPT;
+    pending = [];
+    const sent = send({ replay });
+    input = draft;
+    pending = held;
+    return sent;
+  }
+
   // The other direction of export. Rust does the choosing and the checking —
   // the file is the one input to this app that was written by something else,
   // so the renderer's part is to ask, then show what came back.
@@ -1878,7 +1990,7 @@
     if (visible) return;
     reply.text = wasStopped
       ? "⏹ Stopped."
-      : "⚠️ I couldn't produce an answer this time — please try asking again.";
+      : "⚠️ The model finished without writing an answer. It happens now and then: the model stops after thinking, or writes a request for a tool in a form Sovatela can't read. Press Try again: that usually works. If it happens again, ask more specifically, or start a new chat (＋ New chat).";
   }
 
   function toggleWebSearch() {
@@ -2506,6 +2618,49 @@
               {/if}
             </div>
           {/if}
+          {#if m.role === "assistant" && sending && mi === messages.length - 1 && beats[conversationId]}
+            <!-- The heartbeat (beat.js). Hidden from a screen reader, which
+                 would hear the clock tick; the long silence is announced once
+                 instead. Under the reply, so it stays in view as text arrives. -->
+            {@const beat = beatState(beats[conversationId], beatNow)}
+            <div class="msg-beat" class:quiet={beat.quiet} data-testid="reply-heartbeat">
+              <span class="beat-dot" class:working={beat.working} aria-hidden="true"></span>
+              <span aria-hidden="true">{beat.text}</span>
+              {#if isThinking(m) && !beats[conversationId].hurried}
+                <!-- GLM's thinking levels are hints, not caps (owner's probe,
+                     2026-12-23), so the person decides it has thought long
+                     enough. The backend stops the thinking and asks again with
+                     it off (glm::AnswerNow). -->
+                <button
+                  class="mini"
+                  title="Stop the model's thinking and have it answer straight away. Faster, but the answer is less carefully worked out."
+                  onclick={answerNow}
+                >Answer now</button>
+              {/if}
+            </div>
+          {/if}
+          {#if m.role === "assistant" && m.files?.length}
+            {@const notes = m.files.filter((f) => f.note && !f.removed)}
+            <div class="msg-files" data-testid="reply-files">
+              <span>Saved in your workspace folder:</span>
+              {#each m.files as f, fi}
+                <span class="msg-file" class:removed={f.removed}
+                  ><code>{f.path}</code>{#if f.note}&nbsp;({f.removed ? "working note, removed" : "working note"}){/if}{fi <
+                  m.files.length - 1
+                    ? ","
+                    : ""}</span
+                >
+              {/each}
+              {#if notes.length && !(sending && mi === messages.length - 1)}
+                <button
+                  class="mini"
+                  title="The assistant wrote these to help with its answer. Removes them once you are happy with the result; you confirm them by name first."
+                  onclick={() => removeNotes(m)}
+                >Remove working {notes.length === 1 ? "note" : "notes"}…</button>
+              {/if}
+              {#if m.filesSaid}<span class="msg-files-said">{m.filesSaid}</span>{/if}
+            </div>
+          {/if}
           {#if m.model}
             <div class="msg-model">{m.model}</div>
           {/if}
@@ -2549,6 +2704,24 @@
             <!-- Only on the last reply. See `regenerateLast`: anywhere else it
                  would silently discard the conversation below it. -->
             {#if mi === messages.length - 1 && !sending && messages[mi - 1]?.role === "user"}
+              {@const short = shortfall(m.text)}
+              {#if short}
+                <!-- The way to the rest of a reply that fell short, so nobody
+                     has to work out what to type. See `continueShort`. -->
+                <button
+                  class="msg-action"
+                  title={short === "artifact"
+                    ? "Ask for the whole artifact again, written to fit in one reply"
+                    : "Ask the model to carry on from where the reply stopped"}
+                  aria-label={short === "artifact"
+                    ? "Ask for the whole artifact again, written shorter"
+                    : "Continue the reply from where it stopped"}
+                  onclick={() => continueShort(short)}
+                >
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 17 5-5-5-5"/><path d="m13 17 5-5-5-5"/></svg>
+                  {short === "artifact" ? "Write it shorter" : "Continue"}
+                </button>
+              {/if}
               <button
                 class="msg-action"
                 title="Ask for a different reply"
@@ -2793,7 +2966,12 @@
       <button class="mini" onclick={() => (activeIndex = null)}>Close ×</button>
     </div>
     {#key activeIndex}
-      <Artifact lang={activeArtifact.lang} code={activeArtifact.code} />
+      <Artifact
+        lang={activeArtifact.lang}
+        code={activeArtifact.code}
+        title={activeArtifact.title}
+        onFix={askToFix}
+      />
     {/key}
   </aside>
 {/if}

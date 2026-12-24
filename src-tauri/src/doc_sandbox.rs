@@ -409,6 +409,8 @@ pub fn run_helper_if_requested() -> bool {
         .take(input_limit as u64 + 1)
         .read_to_end(&mut input);
     if read.is_err() || input.len() > input_limit {
+        // On Linux it holds nothing to clean up; on macOS, the scratch folder.
+        #[cfg_attr(target_os = "linux", allow(clippy::drop_non_drop))]
         #[cfg(any(target_os = "macos", target_os = "linux"))]
         drop(confinement);
         helper_refusal("this document could not be read within the upload limit.");
@@ -454,6 +456,8 @@ pub fn run_helper_if_requested() -> bool {
     let _ = out.flush();
     // process::exit does not run destructors. Direct CLI/QA invocations own
     // their scratch here; app invocations have a separate parent-side owner.
+    // On Linux it holds nothing to clean up; on macOS, the scratch folder.
+    #[cfg_attr(target_os = "linux", allow(clippy::drop_non_drop))]
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     drop(confinement);
     std::process::exit(code);

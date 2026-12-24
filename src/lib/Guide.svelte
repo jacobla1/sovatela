@@ -13,7 +13,7 @@
     ["globe", "Search the web", "Turn on the web-search button for current, cited information."],
     ["bookmark", "Memory", "Tell it about you once, and it remembers useful facts across chats (you approve each)."],
     ["folder", "Projects", "Group chats with their own instructions and reference files (the ☰ sidebar)."],
-    ["drive", "Workspace", "Give it a folder it can read and write — 'summarise these files' or 'research this and save a report.md'. It asks before every write and never deletes. (Settings → Workspace)"],
+    ["drive", "Workspace", "Give it a folder it can read and write — 'summarise these files' or 'research this and save a report.md'. It asks before every write and cannot delete. Notes it writes only for itself are named under the reply, for you to remove in one step when you're happy. (Settings → Workspace)"],
     ["chart", "Usage & cost", "See an indicative running cost, split by provider and kept on your device. (Settings → Usage & cost)"],
   ];
 

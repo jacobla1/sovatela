@@ -1,6 +1,6 @@
 [package]
 name = "scale"
-version = "1.10.9"
+version = "1.11.0"
 description = "BYO-key desktop chat client for GLM on Scaleway"
 authors = ["Jacob Bergmann Larsen"]
 license = "MIT"

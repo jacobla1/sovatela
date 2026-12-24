@@ -226,7 +226,7 @@ pictures by the system's text recogniser on macOS and Windows, including pages
 behind a digital cover, and are labelled as recognised wherever they appear.
 Recognition can misread a figure or leave out words or lines without marking
 where. Linux has no recogniser of its own and names those pages as unread,
-unless Tesseract is installed: from the release after 1.10.9 it reads them
+unless Tesseract is installed: from 1.11.0 it reads them
 there, inside the document helper's confinement (below).
 
 A **PDF partly read** badge appears before sending and in saved conversations,
@@ -332,7 +332,7 @@ no remaining security blocker. Its limits:
 The [Windows confinement QA record](docs/release/QA-WINDOWS-CONFINEMENT-2026-09-24.md)
 has the measurements, the review history and the residual risks in full.
 
-**On Linux, from the release after 1.10.9, the helper confines itself with
+**On Linux, from 1.11.0, the helper confines itself with
 Landlock**, before it reads a byte of the document. Up to then Linux had the
 process and resource limits only. The Linux helper needs no file once it is
 running (its parsers are pure Rust, and Linux has no text recogniser to load),
@@ -415,7 +415,7 @@ listener, with it nothing did, while the artifact still ran. Whether it holds
 in the installed release is a condition of publishing it, recorded in
 QA-1.10.7.
 
-**On Windows and Linux, from the release after 1.10.9, it is blocked as
+**On Windows and Linux, from 1.11.0, it is blocked as
 well, but not yet confirmed on an installed build.** On Linux the window is
 WebKit too, and is given the same list, through WebKitGTK's content filters.
 On Windows the window is WebView2, which serves the app itself from
@@ -425,7 +425,7 @@ cannot be looked up (`sovatela-no-network.invalid`), with the usual exemption
 for this computer's own addresses removed, and with every name lookup refused
 except the app's own `.localhost` names.
 
-**From the release after 1.10.9, every platform checks the block when the app
+**From 1.11.0, every platform checks the block when the app
 starts.** Sovatela listens on a random port of 127.0.0.1, has the window
 preconnect, prefetch and look up a name on that port, and if anything
 arrives, artifacts are switched off and the panel says why. Until the check
@@ -605,7 +605,7 @@ that does and does not keep on the computer:
 ### The model Sovatela runs itself
 
 *Settings → Chat model → A model Sovatela runs on this computer* (Macs with
-Apple silicon, and from the release after 1.10.9 64-bit Intel or AMD Linux
+Apple silicon, and from 1.11.0 64-bit Intel or AMD Linux
 with kernel 6.7 or later) has Sovatela download and run the engine itself
 (`src-tauri/src/local_engine.rs`). Everything in the section above applies,
 and in addition:
@@ -640,7 +640,7 @@ and in addition:
   model is deleted, or by *Stop the model now*; after five idle minutes it
   unloads the model. An engine left running by a crash is stopped at the next
   start, and only if the recorded process really is this engine's program.
-- **On Linux** (from the release after 1.10.9) the engine is the same
+- **On Linux** (from 1.11.0) the engine is the same
   release's CPU build for 64-bit Intel and AMD, pinned and checked the same
   way, and the sandbox is built by Sovatela and applied between the fork and
   the engine's first instruction (`src-tauri/src/engine_landlock.rs`).
@@ -711,7 +711,7 @@ write, and it never deletes. Path traversal out of the granted root is blocked.
 **Searching it** (`search_workspace`, `src-tauri/src/workspace_search.rs`). The
 words go to the system's own index, answered from the computer's local index;
 Sovatela keeps no index of its own. On a Mac that is Spotlight, through
-`mdfind -onlyin <folder>`. From the release after 1.10.9, on Windows it is
+`mdfind -onlyin <folder>`. From 1.11.0, on Windows it is
 Windows Search, asked in its SQL through PowerShell's built-in OLE DB connector
 with the query held to the folder by `SCOPE`: the script is fixed and passed
 encoded, and the query reaches it in an environment variable, never in the
@@ -767,7 +767,7 @@ Dependencies are pinned via lockfiles (`package-lock.json`, `Cargo.lock`), and
 From 1.10.5 through 1.10.8 three were (RUSTSEC-2026-0367, -0368, -0369, against
 the `zip` crate). They concern unpacking an archive onto disk, which Sovatela
 never does, and the fixed `zip` 9 was then days old and seven major versions
-on. 1.10.9 moves to `zip` 9.2.2, which fixes them and
+on. 1.11.0 moves to `zip` 9.2.2, which fixes them and
 RUSTSEC-2026-0429. Sovatela still reads documents in memory and writes them
 with `zip`'s writer, and a test fails if it ever extracts an archive to disk or
 if an advisory is ignored again.
@@ -1143,7 +1143,7 @@ than filed away:
     *Network*); and a link is now opened exactly as it was checked, since the
     address parser and the system's opener read tabs, newlines and
     backslashes differently.
-- **Found by the dependency audit and fixed in 1.10.9:** crafted JSON could
+- **Found by the dependency audit and fixed in 1.11.0:** crafted JSON could
   crash the app (RUSTSEC-2026-0650, in `serde_json`). A special key got round
   the library's nesting limit, and 85 KB of it overflowed the stack. It needs
   a chat file someone sent you to import, or a provider's reply made for the

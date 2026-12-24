@@ -1,7 +1,20 @@
 import { describe, it, expect } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { cleanText, hasVisibleText, parseParts, renderMd, unfinishedArtifact } from "../src/lib/text.js";
+import {
+  cleanText,
+  CONTINUE_PROMPT,
+  hasVisibleText,
+  parseParts,
+  renderMd,
+  REWRITE_PROMPT,
+  dropOpenArtifact,
+  shortfall,
+  unfinishedArtifact,
+  UNFINISHED_CUT,
+  UNFINISHED_ENDED,
+  UNFINISHED_STOPPED,
+} from "../src/lib/text.js";
 
 describe("cleanText", () => {
   it("strips closed think blocks", () => {
@@ -326,17 +339,93 @@ describe("unfinishedArtifact", () => {
     });
   });
 
-  it("reads the search loop's length note and a stop", () => {
-    expect(
-      unfinishedArtifact("<svg>\n\n_(Answer cut off at the length limit — ask me to continue.)_"),
-    ).toEqual({ code: "<svg>", why: "Answer cut off at the length limit — ask me to continue." });
-    expect(unfinishedArtifact("<div>\n\n⏹ Stopped.")).toEqual({ code: "<div>", why: "Stopped." });
+  // Each reason names the button that gets a whole artifact (owner,
+  // 2026-12-23): continuing half of one in a new message does not make it run.
+  it("turns the length note and a stop into what to press", () => {
+    for (const note of [
+      "\n\n_(Answer cut off at the length limit for one reply: the model's thinking and its answer share that limit, and this answer needed more. Press Continue and it carries on from here.)_",
+      // As 1.10.9 and earlier wrote it, in chats saved then.
+      "\n\n_(Answer cut off at the length limit — ask me to continue.)_",
+    ]) {
+      expect(unfinishedArtifact(`<svg>${note}`)).toEqual({ code: "<svg>", why: UNFINISHED_CUT });
+    }
+    expect(UNFINISHED_CUT).toContain("Write it shorter");
+    expect(unfinishedArtifact("<div>\n\n⏹ Stopped.")).toEqual({ code: "<div>", why: UNFINISHED_STOPPED });
+    expect(UNFINISHED_STOPPED).toContain("Try again");
   });
 
-  it("says the reply ended when there is no closing line", () => {
-    expect(unfinishedArtifact("<svg><circle")).toEqual({
-      code: "<svg><circle",
-      why: "The reply ended before this was finished.",
+  it("says the reply ended, and what to do, when there is no closing line", () => {
+    expect(unfinishedArtifact("<svg><circle")).toEqual({ code: "<svg><circle", why: UNFINISHED_ENDED });
+    expect(UNFINISHED_ENDED).toMatch(/^The reply ended before this was finished: .* Try again has it written again/);
+  });
+});
+
+describe("dropOpenArtifact", () => {
+  it("keeps the words and drops the artifact the reply ends inside", () => {
+    expect(dropOpenArtifact("Here it is:\n\n```html Cities\n<table><tr>")).toBe("Here it is:");
+    expect(dropOpenArtifact("<think>plan ```x</think>Intro\n```html\n<p>")).toBe("Intro");
+  });
+
+  it("leaves a reply with no open artifact as it is", () => {
+    const done = "Text\n\n```html A\n<p>x</p>\n```\nMore";
+    expect(dropOpenArtifact(done)).toBe(done);
+    expect(dropOpenArtifact("")).toBe("");
+  });
+});
+
+describe("shortfall", () => {
+  const cut =
+    "\n\n_(Answer cut off at the length limit for one reply: the model's thinking and its answer share that limit, and this answer needed more. Press Continue and it carries on from here.)_";
+
+  it("offers to continue an answer that reached the length limit", () => {
+    expect(shortfall(`Half of a long answer${cut}`)).toBe("cut");
+    expect(UNFINISHED_CUT).toMatch(/thinking and its writing share one limit/);
+    expect(shortfall("Half\n\n_(Answer cut off at the length limit — ask me to continue.)_")).toBe("cut");
+  });
+
+  it("offers a rewrite for an artifact that reached the length limit", () => {
+    expect(shortfall(`Here:\n\n\`\`\`html Cities\n<table><tr>${cut}`)).toBe("artifact");
+  });
+
+  it("offers to continue after a connection dropped mid-reply with something shown", () => {
+    const drop =
+      "\n\n⚠️ The connection to Scaleway dropped mid-reply. Anything that arrived is kept above: Continue picks up from there, and Try again asks for the whole answer again.";
+    expect(shortfall(`The first half${drop}`)).toBe("cut");
+    expect(shortfall(`<think>only thinking</think>${drop}`)).toBe(null);
+  });
+
+  it("offers nothing for a complete reply, a stop or another error", () => {
+    expect(shortfall("A complete answer.")).toBe(null);
+    expect(shortfall("Here:\n\n```html\n<p>half")).toBe(null); // stopped: Try again covers it
+    expect(shortfall("⚠️ Scaleway is limiting requests right now.")).toBe(null);
+    expect(shortfall("")).toBe(null);
+  });
+
+  it("sends a plain request the person can read", () => {
+    expect(CONTINUE_PROMPT).toMatch(/^Your last reply was cut off\. Continue/);
+    expect(REWRITE_PROMPT).toMatch(/Write the whole artifact again from the start/);
+  });
+});
+
+import { fixPrompt } from "../src/lib/text.js";
+
+describe("asking to fix an artifact that stopped with an error", () => {
+  it("names the artifact, the error and where it happened, on one line", () => {
+    const text = fixPrompt("Interactive periodic table", {
+      message: "SyntaxError: Can't create duplicate variable: 'num'",
+      line: 97,
     });
+    expect(text).toBe(
+      `The artifact "Interactive periodic table" stops with this error when it runs at line 97: ` +
+        `SyntaxError: Can't create duplicate variable: 'num'. Find the cause, fix it, and write ` +
+        `the whole corrected artifact again.`,
+    );
+  });
+
+  it("keeps a page's own message short and on one line", () => {
+    const text = fixPrompt("", { message: "x\n\n".repeat(500), line: 0 });
+    expect(text).not.toMatch(/\n/);
+    expect(text).toMatch(/^The artifact stops with this error when it runs: x x/);
+    expect(text.length).toBeLessThan(440);
   });
 });

@@ -174,7 +174,12 @@ context already loaded.
 
 **Give it a folder.** **Settings → Workspace** points the model at a directory it
 can read and write: *"summarise these files"*, *"research this and save a
-report.md"*. It asks before every write and never deletes.
+report.md"*. It asks before every write and cannot delete anything. Every file
+a reply wrote is named under it. A plan or note the model wrote only to help
+itself is marked *working note*, and **Remove working notes…** under the reply
+moves them to the Trash (deletes them on Windows and Linux) once you are happy
+with the result, after you confirm them by name. A note you have changed since
+is kept. From 1.11.0.
 
 ---
 

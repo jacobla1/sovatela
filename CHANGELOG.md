@@ -1,6 +1,67 @@
 # Changelog
 
-## Unreleased
+## 1.11.0 — 2026-12-24
+
+The first published release with the changes listed under 1.10.9 below:
+1.10.9 was tagged, built and checked, then held so that what follows went out
+with it. From 1.10.8, both lists apply.
+
+- **An artifact that stops with an error says so.** Code that does not run
+  used to show an empty panel and nothing else. The panel now gives the error
+  and its line, and **Ask to fix it** puts a request for a corrected artifact
+  in the message box, to read and send. A reply that stops arriving while the
+  model is still thinking says that none of the answer had arrived, rather
+  than pointing at Continue.
+
+- **Files a reply wrote are named under it, and working notes can be removed
+  in one step.** The model can mark a file it writes to the workspace folder
+  as a working note, a plan or spec it writes only to help itself; the
+  approval dialog says so. Under the finished reply, **Remove working notes…**
+  asks by name and moves them to the Trash on a Mac (deletes them on Windows
+  and Linux). It goes by a record Sovatela kept when it wrote each note, never
+  by a path from the window, and keeps a note that has changed since or is in
+  a workspace folder no longer in use.
+
+- **A heartbeat under a reply that is still coming.** A dot under the reply
+  pulses while anything arrives from the model, its thinking included, and
+  stops when nothing does, beside the time since the message was sent. After
+  30 seconds with nothing it says so, and that Stop ends the wait and keeps
+  what has arrived; a screen reader hears it once, after a minute. While the
+  model is thinking, **Answer now** beside it stops the thinking and has the
+  answer written straight away, marked Quick. GLM-5.3's thinking levels do
+  not cap it: at "low" it still thought for all 24,576 tokens on a table of
+  60 cities, and got a hard sum wrong that the default level got right, so
+  the default stays and the person decides when it has thought long enough.
+
+- **Long answers and large artifacts get past the length limit.** GLM-5.3
+  asks for 24,576 tokens of output, the limit Scaleway lists for it, where
+  16,384 was GLM-5.2's; if Scaleway refuses that, the refusal states its
+  limit and the request is made again within it. An answer cut off at the
+  limit is continued by itself, up to twice, in the same reply, with thinking
+  off for the continuation. An artifact cut off at the limit is written again
+  in parts, one reply each, and joined into one artifact that runs; the half
+  that was cut off is replaced. The model is also told that its thinking and
+  its answer share one limit, to plan briefly before a long answer and to
+  write artifacts compactly. Each continuation or part sends the conversation
+  again, so a reply that needs one costs more input; a reply that fits costs
+  what it did.
+
+- **A reply that falls short says how to get the rest.** Every message that
+  ends a reply without the answer, or with part of it, now says what to do in
+  Sovatela, and a button does it where one can. A reply cut off at the length
+  limit gets **Continue**; an artifact cut off there gets **Write it
+  shorter**, which asks for the whole of it again, written to fit. When GLM
+  spends a whole reply thinking and writes nothing, Sovatela asks once more
+  with thinking off, which is what gets an answer; that answer is marked like
+  a Quick answer. If that also comes back empty, the message says to ask for
+  less in one message. Provider refusals (a rate limit, an outage, billing, a
+  model that is gone) are worded as what to do, with what the provider said
+  kept after it, and so are a picture provider's. The research path's
+  fallback after an empty reply had half the length limit of the reply
+  before it, so it ran out the same way; it now has the full limit. Found by
+  the owner on 1.10.9, where a large artifact twice ended in "I ran into
+  trouble writing up the answer — please try asking again." Not yet in the
+  iPhone and iPad app.
 
 - **The document reader is confined on Linux too.** On macOS and Windows the
   helper that reads documents has run in an operating-system sandbox since
@@ -158,7 +219,21 @@
   amount of memory on the computer only to make this suggestion, and sends
   it nowhere. Endpoints elsewhere are unchanged: two minutes, 1024 × 1024.
 
-## 1.10.9 — 2026-12-08
+- **Dependencies.** `pin-project-lite` 0.2.19 replaces 0.2.17, which was
+  withdrawn from crates.io. Vite 6.4.6, a build tool, fixes an advisory about
+  a development server exposed to the network; Sovatela's listens only on
+  this computer and is not part of the app. `jsdom` 27, used only by the
+  tests, brings `parse5` 8.1.1, which fixes a denial of service. The licence
+  notes now name what Sovatela downloads when asked (llama.cpp and the
+  models) and the system Tesseract it uses on Linux, none of which it ships.
+
+## 1.10.9 — 2026-12-08 (tagged, not published)
+
+Tagged, built and checked on an installed Mac build (all but the IONOS and
+Regolo set-ups), then held: chat on your own computer, workspace search and
+the other changes listed under 1.11.0 had been merged since, and the owner
+chose to publish everything together as 1.11.0. Its draft release was never
+published.
 
 - **Regolo: European pictures for everyone.** IONOS sells only to
   businesses, so private people had no European picture provider once

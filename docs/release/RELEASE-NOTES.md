@@ -1,12 +1,15 @@
-# Release notes — Sovatela 1.10.9
+# Release notes — Sovatela 1.11.0
 
-Release date: 2026-12-08 · [All releases](https://github.com/jacobla1/sovatela/releases)
+Release date: 2026-12-24 · [All releases](https://github.com/jacobla1/sovatela/releases)
 
-OVHcloud retires SDXL, the picture model Sovatela used to recommend, on
-10 February 2027. This release adds two European picture providers: Regolo,
-open to everyone, and IONOS, for businesses. Sovatela can now make keys that
-can do only what it needs, replies are easier to read, and the app names
-GLM-5.3 again.
+Sovatela can now chat with a model on your own computer, either one it
+downloads and runs in a sandbox or an engine you run yourself, and it can
+search your workspace folder. A reply that stops short now says why and how
+to get the rest, and long answers and large artifacts get past the length
+limit. OVHcloud retires SDXL, the picture model Sovatela used to recommend, on
+10 February 2027, so this release also adds two European picture providers:
+Regolo, open to everyone, and IONOS, for businesses. 1.10.9 was prepared but
+never published; everything in it is here.
 
 ## What to do
 
@@ -19,6 +22,38 @@ GLM-5.3 again.
 
 ## New
 
+- **Chat with a model on your own computer.** *Settings → Chat model* offers,
+  beside GLM-5.3 on Scaleway, a model Sovatela runs itself (Macs with Apple
+  silicon, and 64-bit Linux with kernel 6.7 or later) or an engine you run
+  yourself, such as llama.cpp, LM Studio, Jan or Ollama, which *Find an engine
+  on this computer* looks for. Sovatela downloads llama.cpp and the model you
+  pick, keeps each only if its checksum matches, and runs the engine in a
+  sandbox that cannot reach the internet, read your files or start programs.
+  While such a model is chosen, the conversation stays on the computer, and
+  Settings says what still leaves it (searches and page reads, if web search
+  is on). These models are far less capable than GLM-5.3, and slower.
+- **Pictures read on this computer** (off by default). Ministral 3 3B, now
+  offered first, and Qwen3-VL 4B can read pictures. With *Read pictures on
+  this computer* on, a picture in a chat with GLM is read on your computer
+  and only what was read goes to Scaleway.
+- **Search the workspace folder.** The assistant can search the text of every
+  file in your workspace folder, PDFs and Office documents included. On a Mac
+  it asks Spotlight; on Windows, Windows Search, and on Linux, Baloo or
+  Tracker where installed. Nothing leaves the computer.
+- **Ask before each search and page read** (off by default, under *Web
+  search*): each search, with who receives it, and each page address is shown
+  in a dialog before it leaves the computer.
+- **While a reply is coming,** a heartbeat under it shows that the model is
+  still working and for how long, and says so when nothing has arrived for a
+  while. While the model is thinking, **Answer now** has it answer straight
+  away.
+- **Working notes.** A plan or spec the model writes to the workspace folder
+  only to help itself is named under the reply, and **Remove working notes…**
+  moves those notes to the Trash (deletes them on Windows and Linux) after
+  asking.
+- **An artifact that stops with an error says so,** with the error and its
+  line, and **Ask to fix it** puts a request for a corrected one in the
+  message box, for you to read and send.
 - **Regolo, listed first under Image generation.** Regolo, run by the Italian
   hosting company Seeweb, runs Qwen-Image (Alibaba's open model, good at
   lettering) in European data centres, and says it keeps no prompts or
@@ -34,9 +69,27 @@ GLM-5.3 again.
   *Settings → Scaleway API key*, it makes an application allowed only to use
   the models, and a key for it that expires after a year, asking before each
   change and before deleting the key you pasted.
+- **Pictures made on your own computer:** a picture engine at an address on
+  this computer gets up to 10 minutes rather than two, *Stop* ends the wait,
+  and the picture size suits the computer's memory.
 
 ## Changed
 
+- **A reply that falls short says why and how to get the rest.** Each
+  message that ends a reply without the answer, or with part of it, says
+  what happened in plain words and what to do, and a button does it where one
+  can: **Continue**, or **Write it shorter** for a cut-off artifact. When GLM
+  spends a whole reply thinking, Sovatela asks once more with thinking off.
+  Provider refusals (a rate limit, an outage, billing) are worded as what to
+  do.
+- **Long answers and large artifacts get past the length limit.** GLM-5.3 may
+  write 24,576 tokens, up from 16,384. An answer cut off at the limit is
+  continued by itself, up to twice, and an artifact cut off there is written
+  again in parts and joined. A reply that needs this sends the conversation
+  again, so it costs more input; one that fits costs what it did.
+- **Linux:** the document reader is now confined (Landlock and a system-call
+  filter), and scanned PDFs are read with the system's Tesseract where it is
+  installed.
 - **"GLM-5.3", written out,** in the window title, header, composer and
   Guide, as intended for 1.10.8.
 - **Replies are easier to read:** larger text, more space between lines,
@@ -54,6 +107,11 @@ GLM-5.3 again.
 
 ## Security
 
+- **Artifacts kept off the network on Windows and Linux too,** as on macOS,
+  and on every platform the block is checked each time Sovatela starts: if a
+  test connection gets through, artifacts are switched off and the panel says
+  why. The Windows and Linux blocks have not yet been checked on an installed
+  build, so until they have, run artifacts there only from chats you trust.
 - **A crafted JSON file or reply could crash the app,** in 1.10.8 and
   earlier: for example a chat file someone sent you to import. It could not
   read or send anything. `serde_json` 1.0.157 fixes it (RUSTSEC-2026-0650).
@@ -63,10 +121,13 @@ GLM-5.3 again.
   `rustls-webpki` 0.103.16 are updated too. No release was exposed to what
   these fix.
 
-[QA-1.10.9.md](QA-1.10.9.md) records verification. Windows and Linux
+[QA-1.11.0.md](QA-1.11.0.md) records verification. Windows and Linux
 installers remain unsigned and experimental, with no clean-machine lifecycle
-test and no measured real-photo OCR accuracy; on those, artifacts are not
-kept off the network as they are on macOS. Existing
+test and no measured real-photo OCR accuracy. What is new for Windows and
+Linux in this release (the model Sovatela runs on Linux, the Linux document
+reader's confinement and Tesseract, workspace search through Windows Search,
+Baloo or Tracker, and the artifact block) is built and tested by the release
+builds but has not yet been run on those systems. Existing
 [accessibility limitations](https://sovatela.eu/accessibility) remain disclosed.
 
 ---

@@ -129,6 +129,86 @@ pub enum CompletionEvent<'a> {
     ///
     /// Emitted at the one place that knows, immediately after the status check.
     Accepted,
+    /// Something arrived from the provider: answer, thinking, a keep-alive.
+    /// At most once every [`ALIVE_EVERY`], whatever it was, so the window can
+    /// show that the reply is still coming while nothing visible is, which is
+    /// minutes at a time while GLM thinks.
+    Alive,
+}
+
+/// "Answer now": the button on the window's heartbeat while the model is
+/// thinking. Pressed, the stream that is only thinking so far is stopped as
+/// if it had reached the length limit, and the caller asks again with
+/// thinking off, as it does for a reply that thought until the limit. GLM's
+/// thinking levels are hints, not caps: at "low" it thought for all 24,576
+/// tokens on a 60-city table (owner's probe, 2026-12-23), so the user is the
+/// one who decides it has thought long enough.
+#[derive(Default)]
+pub struct AnswerNow {
+    pressed: std::sync::atomic::AtomicBool,
+    used: std::sync::atomic::AtomicBool,
+}
+
+impl AnswerNow {
+    pub fn press(&self) {
+        self.pressed
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }
+}
+
+tokio::task_local! {
+    /// The turn's "Answer now", set around the whole turn by `send_chat`, so
+    /// every stream in it can see a press without it being passed down.
+    pub static ANSWER_NOW: std::sync::Arc<AnswerNow>;
+}
+
+/// Whether anything of the answer is in `content` yet, outside the thinking.
+fn shows_answer(content: &str) -> bool {
+    match content.rfind("</think>") {
+        Some(end) => !content[end + "</think>".len()..].trim().is_empty(),
+        None => !content.contains("<think>") && !content.trim().is_empty(),
+    }
+}
+
+/// Whether to stop this stream now for "Answer now": pressed, and what has
+/// come is thinking and nothing else. Takes the press, so the pass that asks
+/// again is not stopped by it too. A press while the answer is already
+/// coming, or while there is no thinking to stop, waits for one that is.
+pub fn answer_now_due(content: &str, thinking: bool) -> bool {
+    use std::sync::atomic::Ordering::SeqCst;
+    if !(thinking || content.contains("<think>")) || shows_answer(content) {
+        return false;
+    }
+    ANSWER_NOW
+        .try_with(|a| {
+            let due = a.pressed.swap(false, SeqCst);
+            if due {
+                a.used.store(true, SeqCst);
+            }
+            due
+        })
+        .unwrap_or(false)
+}
+
+/// Whether this turn's thinking was stopped by "Answer now", so the pass that
+/// asks again says so rather than that the model ran out of room.
+pub fn answer_now_used() -> bool {
+    ANSWER_NOW
+        .try_with(|a| a.used.load(std::sync::atomic::Ordering::SeqCst))
+        .unwrap_or(false)
+}
+
+/// How often [`CompletionEvent::Alive`] is sent at most.
+pub const ALIVE_EVERY: std::time::Duration = std::time::Duration::from_secs(1);
+
+/// Whether an `Alive` is due, and if so mark it sent.
+pub fn alive_due(last: &mut Option<std::time::Instant>) -> bool {
+    let now = std::time::Instant::now();
+    if last.is_some_and(|at| now.duration_since(at) < ALIVE_EVERY) {
+        return false;
+    }
+    *last = Some(now);
+    true
 }
 
 /// Prompt (input) and completion (output) token counts, kept apart because
@@ -181,6 +261,9 @@ pub enum ErrorKind {
 pub struct CompletionError {
     pub kind: ErrorKind,
     pub message: String,
+    /// The output limit the provider said it allows, when it refused a
+    /// request for asking more. See `stated_output_ceiling`.
+    pub ceiling: Option<u32>,
 }
 
 impl CompletionError {
@@ -188,8 +271,27 @@ impl CompletionError {
         Self {
             kind,
             message: message.into(),
+            ceiling: None,
         }
     }
+}
+
+/// The output limit a refusal states. Scaleway answers a request whose
+/// `max_tokens` is above a model's ceiling with a 400 saying
+/// "max_completion_tokens is limited to 16384" (seen with GLM-5.2), so the
+/// caller can ask again within it rather than fail the reply.
+pub fn stated_output_ceiling(body: &str) -> Option<u32> {
+    let lower = body.to_lowercase();
+    if !(lower.contains("max_completion_tokens") || lower.contains("max_tokens")) {
+        return None;
+    }
+    let after = &lower[lower.find("limited to")? + "limited to".len()..];
+    let digits: String = after
+        .trim_start()
+        .chars()
+        .take_while(|c| c.is_ascii_digit())
+        .collect();
+    digits.parse().ok().filter(|n: &u32| *n >= 1024)
 }
 
 impl std::fmt::Display for CompletionError {
@@ -342,12 +444,16 @@ where
     let mut buffer = String::new();
     let mut content = String::new();
     let mut thinking_shown = false;
+    let mut alive_at = None;
 
     while let Some(chunk) = stream.next().await {
         if cancel.is_some_and(|flag| flag.load(Ordering::Relaxed)) {
             return Ok(content);
         }
-        let chunk = chunk.map_err(stream_network_error)?;
+        let chunk = chunk.map_err(|e| stream_network_error(e, !shows_answer(&content)))?;
+        if alive_due(&mut alive_at) && !on_event(CompletionEvent::Alive, &content) {
+            return Ok(content);
+        }
         buffer.push_str(&String::from_utf8_lossy(&chunk));
         // A line is only drained when its newline arrives. Without this, a
         // stream that sends bytes and never a newline is an unbounded
@@ -355,8 +461,9 @@ where
         if buffer.len() > MAX_SSE_LINE_BYTES {
             return Err(CompletionError::new(
                 ErrorKind::Protocol,
-                "The model sent a single line of reply larger than this app will hold. \
-                 The reply has been stopped.",
+                "The model sent a single line of reply larger than this app will hold, \
+                 which a working reply never does, so the reply has been stopped. Try again; \
+                 if it happens again, ask for a shorter answer.",
             ));
         }
         while let Some(position) = buffer.find('\n') {
@@ -367,6 +474,11 @@ where
             };
             let data = data.trim();
             if data == "[DONE]" {
+                // A press that lands as a pass ends in thinking alone is still
+                // a press: the answer is asked for rather than reported missing.
+                if answer_now_due(&content, thinking_shown) {
+                    on_event(CompletionEvent::Truncated, &content);
+                }
                 return Ok(content);
             }
             let Ok(value) = serde_json::from_str::<serde_json::Value>(data) else {
@@ -410,6 +522,15 @@ where
                 }
             }
         }
+        // "Answer now": end this pass as one that thought until the limit,
+        // which the caller already answers by asking again, thinking off.
+        if answer_now_due(&content, thinking_shown) {
+            on_event(CompletionEvent::Truncated, &content);
+            return Ok(content);
+        }
+    }
+    if answer_now_due(&content, thinking_shown) {
+        on_event(CompletionEvent::Truncated, &content);
     }
     Ok(content)
 }
@@ -427,7 +548,11 @@ async fn response_error(response: reqwest::Response) -> CompletionError {
     if let Some(message) = authentication_message(status) {
         return CompletionError::new(ErrorKind::Authentication, message);
     }
-    CompletionError::new(ErrorKind::Api, completion_error_message(status, &body))
+    let mut error = CompletionError::new(ErrorKind::Api, completion_error_message(status, &body));
+    if status == reqwest::StatusCode::BAD_REQUEST {
+        error.ceiling = stated_output_ceiling(&body);
+    }
+    error
 }
 
 /// What a refused key is called in front of the person.
@@ -472,25 +597,61 @@ fn network_error(error: reqwest::Error) -> CompletionError {
     // action. The detail is kept on stderr, where a bug report can quote it
     // and a user is not asked to read it.
     let message = if error.is_timeout() {
-        "Scaleway stopped responding (timed out). Please try again."
+        "Scaleway stopped responding (timed out): nothing came back for five minutes, which \
+         usually means Scaleway is overloaded. Try again in a minute. If it keeps happening, \
+         status.scaleway.com shows whether Scaleway has an outage."
     } else {
         eprintln!("network error reaching Scaleway: {error}");
-        "Could not reach Scaleway. Check your internet connection, then try again."
+        "Could not reach Scaleway: the request didn't leave this computer, which usually \
+         means no internet connection, or a VPN or firewall in the way. Check your \
+         connection, then try again."
     };
     CompletionError::new(ErrorKind::Network, message.to_string())
 }
 
-fn stream_network_error(error: reqwest::Error) -> CompletionError {
+fn stream_network_error(error: reqwest::Error, before_answer: bool) -> CompletionError {
     // The mid-reply wording is already right — a reply is on screen and the
     // user needs to know it stopped rather than finished — but it carried the
     // raw error in brackets for the same reason as above, and with it the URL.
-    let message = if error.is_timeout() {
-        "Scaleway stopped responding mid-reply (timed out). Please try again."
-    } else {
+    if !error.is_timeout() {
         eprintln!("network error mid-reply from Scaleway: {error}");
-        "The connection to Scaleway dropped mid-reply. Please try again."
-    };
-    CompletionError::new(ErrorKind::Network, message.to_string())
+    }
+    CompletionError::new(
+        ErrorKind::Network,
+        mid_reply_message(error.is_timeout(), before_answer).to_string(),
+    )
+}
+
+/// What to say when a streamed reply stops arriving. Two cases, because what
+/// can be done differs: with part of the answer on screen, Continue carries
+/// on from it; while the model was still thinking there is nothing to carry
+/// on from (a 13-minute wait ended in "Continue picks up from there" with
+/// nothing above, owner's dev-build test, 2026-12-23).
+pub fn mid_reply_message(timeout: bool, before_answer: bool) -> &'static str {
+    match (timeout, before_answer) {
+        (true, false) => {
+            "Scaleway stopped responding mid-reply (timed out), which usually means it is \
+             overloaded. Anything that arrived is kept above: Continue picks up from there, \
+             and Try again asks for the whole answer again."
+        }
+        (true, true) => {
+            "Scaleway stopped responding while the model was still thinking: nothing came for \
+             five minutes, which usually means it is overloaded. None of the answer had \
+             arrived, so press Try again, or wait a few minutes first. While it thinks, \
+             Answer now under the reply has it answer straight away."
+        }
+        (false, false) => {
+            "The connection to Scaleway dropped mid-reply. That happens when the computer \
+             sleeps, the network changes, or a long reply's connection is closed along the \
+             way. Anything that arrived is kept above: Continue picks up from there, and Try \
+             again asks for the whole answer again."
+        }
+        (false, true) => {
+            "The connection to Scaleway dropped while the model was still thinking, before \
+             any of the answer arrived. That happens when the computer sleeps or the network \
+             changes. Press Try again."
+        }
+    }
 }
 
 #[cfg(test)]
@@ -602,7 +763,11 @@ pub fn completion_error_message(status: reqwest::StatusCode, body: &str) -> Stri
         || lower.contains("reduce the length")
         || (status == reqwest::StatusCode::BAD_REQUEST
             && lower.contains("token")
-            && (lower.contains("exceed") || lower.contains("maximum") || lower.contains("limit")));
+            && (lower.contains("exceed") || lower.contains("maximum") || lower.contains("limit"))
+            // "max_completion_tokens is limited to 16384" is about the
+            // reply's length, not the conversation's: telling the person to
+            // start a new chat would not help.
+            && stated_output_ceiling(body).is_none());
     if context_error {
         CONTEXT_LIMIT_MSG.into()
     } else {

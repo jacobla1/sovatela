@@ -5,6 +5,15 @@ SDXL, keys that can do only what Sovatela needs, replies that are easier to
 read, and "GLM-5.3" written out again. The plan was §7 of
 [REVIEW-1.10.6.md](REVIEW-1.10.6.md); the picture providers came later.
 
+> **Not published.** The installed-build checks below were done on the draft
+> (owner, 2026-12-23). By then chat on your own computer, workspace search
+> and other work (#128–#141) had been merged, and on 2026-12-24 the owner
+> chose to hold 1.10.9 and release everything as 1.11.0. The tag `v1.10.9`
+> (public `70aee31`, private `71fda8c`) is left in place, so the attestations
+> made for it still name the commit they were made from. Everything here
+> ships in 1.11.0 ([QA-1.11.0.md](QA-1.11.0.md)), which says which of these
+> results carry over. This record is kept as it stood when 1.10.9 was held.
+
 **Set the date when tagging.** `CHANGELOG.md` and `RELEASE-NOTES.md` carry the
 day this was prepared. The site's release feed reads the date from the notes,
 so change both if the tag falls on another day.
@@ -96,8 +105,15 @@ A condition of publishing. Against the draft release's installers.
 
 - [ ] **macOS**, the draft's notarized `.dmg`, installed as
       `/Applications/Sovatela.app`; the app reports 1.10.9:
-  - [ ] **The models-only key, on a real Scaleway account, with a throwaway
-        key.** Decisive: the notes describe it.
+      **Done as far as it goes (owner, 2026-12-23):** every check below
+      passed except IONOS (no business account) and Regolo (its servers were
+      down), which were not run; the owner chose to publish without them.
+  - [x] **The models-only key, on a real Scaleway account, with a throwaway
+        key.** Decisive: the notes describe it. **Passed (owner, 2026-12-23):**
+        every point below as described — both dialogs, the new key answering
+        within the wait, the pasted key deleted and reported as no longer
+        accepted, and the application, policy and key in the console. Neither
+        the exact wait nor whether the refusal was 401 or 403 was recorded.
         - The look-up finds the key's owner and names the Organization.
         - The dialog names the application, the policy and the key(s); the
           new key answers within the wait (note how long the policy took).
@@ -109,21 +125,68 @@ A condition of publishing. Against the draft release's installers.
           a year, exist, and the pasted key is gone.
   - [ ] **The pictures-only IONOS token, on a real account.** If no business
         account is available, leave this unticked and keep the CHANGELOG's
-        "not yet run against a real account".
+        "not yet run against a real account". **Not run (owner,
+        2026-12-23):** unlocking IONOS Cloud asks for a company's tax
+        identification (VAT) number, which the owner does not have. Left
+        unticked; the CHANGELOG's wording stays.
   - [ ] **Regolo:** follow the steps to a key limited to Qwen-Image; a picture
-        is made, and *Usage* counts it.
-  - [ ] **An OVHcloud choice made in 1.10.8** is kept after updating.
-  - [ ] **GLM-5.3:** the window title, header, composer, Guide and welcome
-        screen say "GLM-5.3"; a chat reply streams.
-  - [ ] **Reading:** a reply with headings, a list and a table is easy to
-        read in light and dark, and at the largest text size.
-  - [ ] **A cut-off artifact:** stop a reply inside an artifact; the chip says
+        is made, and *Usage* counts it. **Not run (owner's decision,
+        2026-12-23):** `dashboard.regolo.ai` and `api.regolo.ai` refused
+        connections from 01:03 UTC and were still unreachable at 08:17 UTC,
+        while `regolo.ai` answered. The owner chose to publish without it. Regolo
+        was tried earlier with a real key through the custom endpoint (as the
+        CHANGELOG says); the built-in setup has not run against Regolo itself.
+  - [x] **An OVHcloud choice made in 1.10.8** is kept after updating.
+        **Passed in part (owner, 2026-12-23):** the provider had since been
+        changed on this Mac, so OVHcloud was chosen again in 1.10.9; the file
+        held `"ovh"` (the value 1.10.8 also writes), and after quitting and
+        restarting 1.10.9 (started 02:13) OVHcloud was still selected and the
+        file unchanged. No picture was made: this Mac has no OVHcloud key, and
+        the owner could not sign in to OVHcloud. The OVHcloud request path is
+        unchanged from 1.10.8.
+  - [x] **GLM-5.3:** the window title, header, composer, Guide and welcome
+        screen say "GLM-5.3"; a chat reply streams. **Passed (owner,
+        2026-12-23):** all five say "GLM-5.3" (the welcome screen checked is
+        the empty chat; the first-run page, shown only without a key, uses the
+        same name) and a reply streamed.
+  - [x] **Reading:** a reply with headings, a list and a table is easy to
+        read in light and dark, and at the largest text size. **Passed
+        (owner, 2026-12-23):** reads well in light and dark, and at
+        "Double — 200%".
+  - [x] **A cut-off artifact:** stop a reply inside an artifact; the chip says
         it is unfinished and opens the code as text.
-  - [ ] **A refused key:** paste the Access Key ID as the key; the message
+        **Passed (owner, 2026-12-23):** a pomodoro-timer artifact, stopped
+        while it was being written (08:51, 18.0 s), showed "◆ Pomodoro timer ·
+        unfinished, not run. The reply ended before this was finished." and
+        "Show what was written" opened the partial HTML as plain text. Two
+        larger asks first (a periodic table, a 60-city table) never reached an
+        artifact: with search and a workspace set, GLM-5.3 spent the 16,384-token
+        round and then the 8,192-token fallback on reasoning and ended with "I
+        ran into trouble writing up the answer". That predates 1.10.9 and is
+        noted for the next release.
+  - [x] **A refused key:** paste the Access Key ID as the key; the message
         names that first.
-  - [ ] **Sync is not visible** in Settings.
-  - [ ] **Terminal access:** `claude-glm` answers with no Keychain prompt.
-  - [ ] **A1, unchanged:** the P1–P4 probe still shows no connection.
+        **Passed (owner, 2026-12-23):** a 20-character Access Key ID pasted
+        under "Paste a new Scaleway Secret Key" and Replace key gave "Scaleway
+        rejected that key. Make sure you copied the full Secret Key (not the
+        Access Key ID)." followed by the IAM application and
+        GenerativeApisModelAccess advice. The rejected key was not saved: the
+        chat still answered with the existing key.
+  - [x] **Sync is not visible** in Settings. **Passed (owner, 2026-12-23):**
+        no Sync section or option anywhere in Settings, top to bottom.
+  - [x] **Terminal access:** `claude-glm` answers with no Keychain prompt.
+        **Passed (owner, 2026-12-23):** after Settings → Terminal access →
+        Reinstall / update (09:03), `claude-glm -p "Say hello in one
+        sentence"` answered and macOS showed no Keychain dialog. Before the
+        reinstall the launcher held the app path
+        `/Volumes/Sovatela 1/Sovatela.app/…`, from a setup run while the app was
+        open from the mounted disk image; once that was ejected the launcher
+        would have fallen back to `security` and its prompt. The reinstall
+        recorded `/Applications/Sovatela.app/Contents/MacOS/scale`. That gap
+        predates 1.10.9 and is noted for the next release.
+  - [x] **A1, unchanged:** P1–P4 all drew; **no connection** reached the
+        listeners on 8735–8738 (on `127.0.0.1` and `::1`), which logged a
+        request from the terminal afterwards (2026-12-09, 21:37).
 - [ ] **Windows**, installed release build. Outstanding since 1.10.1, by
       decision.
 

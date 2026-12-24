@@ -13,8 +13,11 @@
   // can carry data in the name (found by the 1.10.6 review).
   import { invoke } from "@tauri-apps/api/core";
   import DocPreview from "./DocPreview.svelte";
+  import { fixPrompt } from "./text.js";
 
-  let { lang, code } = $props();
+  // `onFix(text)` puts a request to fix the artifact in the message box, for
+  // the person to read and send (fixPrompt in text.js).
+  let { lang, code, title = "", onFix = null } = $props();
 
   // Documents the app can write. The model writes Markdown or tabular text,
   // never OOXML — see the `ooxml` module for why.
@@ -134,9 +137,22 @@
     `try{new ResizeObserver(r).observe(document.body);}catch(e){}` +
     `setTimeout(r,120);setTimeout(r,500);})();<\/script>`;
 
+  // Injected first, so it hears an error in any script after it, a syntax
+  // error included. Model-written code that does not parse shows nothing at
+  // all: a periodic table written in parts arrived whole, with all 118
+  // elements, and showed an empty page because one line declared a name
+  // twice (owner's dev-build test, 2026-12-23). Told, the person can ask for
+  // a fix rather than wonder. The first few only; the message is the page's
+  // own text, so it is shown as text and capped.
+  const ERRORS =
+    `<script>(function(){var n=0;addEventListener('error',function(e){if(n++>=3)return;` +
+    `parent.postMessage({__artifactError:String(e.message||'Script error').slice(0,300),` +
+    `line:e.lineno|0},'*');});})();<\/script>`;
+  let runError = $state(null);
+
   const document_ = $derived(
     `<!doctype html><html><head><meta charset="utf-8">` +
-      `<meta http-equiv="Content-Security-Policy" content="${CSP}">` +
+      `<meta http-equiv="Content-Security-Policy" content="${CSP}">${ERRORS}` +
       `<style>html,body{margin:0;padding:10px;font-family:system-ui,-apple-system,sans-serif;background:#fff;color:#111}` +
       // Force visible (non-overlay) scrollbars so wide content — a comparison
       // table wider than the panel — is discoverably scrollable on macOS, where
@@ -166,6 +182,7 @@
   $effect(() => {
     const html = document_;
     frameError = "";
+    runError = null;
     if (!renderable || doc) {
       frameSrc = "";
       return;
@@ -187,6 +204,19 @@
 
   $effect(() => {
     function onMsg(e) {
+      if (
+        frameEl &&
+        e.source === frameEl.contentWindow &&
+        e.data &&
+        typeof e.data.__artifactError === "string"
+      ) {
+        // The first error is the one that explains the rest.
+        if (!runError) {
+          const line = Number.isInteger(e.data.line) && e.data.line > 0 ? e.data.line : 0;
+          runError = { message: e.data.__artifactError.slice(0, 300), line };
+        }
+        return;
+      }
       if (
         frameEl &&
         e.source === frameEl.contentWindow &&
@@ -277,6 +307,17 @@
         {/if}
       </div>
     {:else if renderable && !showCode}
+      {#if frameSrc && runError}
+        <div class="artifact-error" role="alert" data-testid="artifact-run-error">
+          This artifact stopped with an error, so it may show nothing or only part of
+          what it should: <code>{runError.message}</code>{runError.line ? ` (line ${runError.line})` : ""}.
+          {#if onFix}
+            <button class="mini" onclick={() => onFix(fixPrompt(title, runError))}
+              >Ask to fix it</button
+            >
+          {/if}
+        </div>
+      {/if}
       {#if frameSrc}
         <iframe
           bind:this={frameEl}

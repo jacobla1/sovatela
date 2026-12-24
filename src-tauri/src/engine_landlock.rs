@@ -440,6 +440,13 @@ pub(crate) mod linux {
         // ruleset descriptor and the filter, both made above.
         unsafe {
             command.pre_exec(move || {
+                // Use the whole `Fd`, so the closure owns it. Naming only
+                // `ruleset.0` would capture a copy of the number (closures
+                // capture fields since the 2021 edition), the `Fd` would close
+                // the ruleset when `command` returned, and the child would
+                // hand Landlock whatever reused the number: CI found it as
+                // EBADFD, with a pipe of `output()` in its place.
+                let ruleset: &Fd = &ruleset;
                 let fail = || Err(std::io::Error::last_os_error());
                 if libc::syscall(libc::SYS_close_range, 3u32, u32::MAX, CLOSE_RANGE_CLOEXEC) != 0 {
                     return fail();
@@ -591,7 +598,7 @@ pub(crate) mod linux {
             let text = String::from_utf8_lossy(&out.stdout);
             let line = text
                 .lines()
-                .find(|l| l.starts_with("PROBE "))
+                .find_map(|l| l.find("PROBE ").map(|at| &l[at..]))
                 .unwrap_or_else(|| {
                     panic!(
                         "no probe line: {text} {}",

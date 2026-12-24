@@ -52,11 +52,16 @@ describe("streaming is announced once, not per token", () => {
     const calls = [...chat.matchAll(/^\s*announce\((.+)\);$/gm)].map((m) => m[1].trim());
     expect(calls).toEqual([
       'showHistory ? "Chat list shown" : "Chat list hidden"',
+      // Once per silence of a minute or more, never per tick (beat.js).
+      "quietAnnouncement(beatNow - b.last)",
       '`This chat could not be saved. ${String(e?.message ?? e)}`',
       '"Saved."',
       // Dropping a mixed handful while making a picture: the documents are
       // silently not attached, and silence there looks like they were.
       '"Only images can be added while making a picture"',
+      // Only when removing a reply's working notes fails (its success is
+      // announced inside an if, so it is not matched here).
+      "m.filesSaid",
       // An edit or "Try again" on a picture, with the image provider since
       // removed. Refusing is the point — the alternative is sending the prompt
       // and its reference pictures to the chat provider instead — but a refusal

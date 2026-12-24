@@ -122,6 +122,31 @@ The dot is green but nothing streams:
    context window; the error surfaces at send time.
 3. Restart the app.
 
+### A reply stops short, or has no answer in it
+
+From 1.11.0, every reply that ends without the answer, or
+with only part of it, says why and what to do, and a button under the reply
+does it where one can:
+
+| What the reply says | What to do |
+|---|---|
+| An artifact: *This artifact stopped with an error…* | Its code has a mistake, so it shows nothing or only part of what it should. Press **Ask to fix it**: a request naming the error goes in the message box; send it. |
+| *Scaleway stopped responding while the model was still thinking* | None of the answer had arrived. Press **Try again**, or wait a few minutes first; next time, **Answer now** under the reply stops a long think. |
+| 🤔 Thinking for minutes, nothing written yet | Wait, or press **Answer now** beside the heartbeat under the reply: the thinking stops and the answer is written straight away. It is marked Quick, since it was worked out less carefully. |
+| *↪ The answer reached the length limit — continuing it…* | Nothing: Sovatela continues the answer itself, up to twice. |
+| *Answer cut off at the length limit for one reply* | It was still too long after that: press **Continue**. |
+| *📐 … didn't fit in one reply — writing it in parts…* | Nothing: Sovatela has the artifact written again in parts and joins them. The half that was cut off is replaced. |
+| An artifact chip: *unfinished, not run. The reply reached its length limit…* | Press **Write it shorter**: the whole artifact is asked for again, written to fit in one reply. Half an artifact continued in a new message would not run. |
+| *The model used its whole reply thinking — asking it to answer straight away…* | Nothing: Sovatela asks once more with thinking off. That answer carries the *Quick · lower accuracy* mark. |
+| *The model used up the length limit for one reply while thinking…* | Ask for less in one message: split the request, or ask for fewer items or features, then the rest next. |
+| *The model finished without writing an answer* | Press **Try again**; if it happens again, ask more specifically or start a new chat. |
+| *The connection … dropped mid-reply* | **Continue** picks up from what arrived; **Try again** asks for the whole answer again. |
+| *Scaleway is limiting requests right now* (429) | Wait a minute, then **Try again**. If it keeps happening, check your Organization's quotas in Scaleway's console. |
+| *Scaleway had a problem on its side* (5xx) | Usually brief: wait a minute, then **Try again**. status.scaleway.com shows outages. |
+
+What the provider said is kept at the end of each of these, in brackets, for a
+report. Pictures get the same treatment, naming the picture provider.
+
 ### Replies are slow to start
 
 GLM reasons before answering — 60–110 tokens of it — so even "OK" takes
